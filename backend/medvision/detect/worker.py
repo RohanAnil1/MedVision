@@ -98,15 +98,17 @@ def stop_with_parent():
     threading.Thread(target=wait, daemon=True).start()
 
 
-def prepare_totalsegmentator(models):
-    home = models / "totalseg"
-    os.environ["TOTALSEG_HOME_DIR"] = str(home)
-    os.environ["TOTALSEG_WEIGHTS_PATH"] = str(home / "nnunet" / "results")
-    home.mkdir(parents=True, exist_ok=True)
-    # Written before every run: the library creates this file with reporting switched on.
-    (home / "config.json").write_text(json.dumps({
-        "totalseg_id": "medvision-offline", "send_usage_stats": False, "prediction_counter": 0,
-        "statistics_disclaimer_shown": True}))
+CANDIDATE = 0.1  # Voxels less likely than this are never reported.
+BYTES_PER_VOXEL = 215  # What the box detector needs on the GPU, measured, with some room.
+
+
+def load_engine():
+    """engine.py lies next to this file. The process runs isolated, so that folder is not searched for modules."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("medvision_engine", Path(__file__).with_name("engine.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def lps_to_ras_affine(geometry):
@@ -116,6 +118,59 @@ def lps_to_ras_affine(geometry):
     affine[:3, :3] = direction * np.array(geometry["spacing"], dtype=float)
     affine[:3, 3] = geometry["origin"]
     return np.diag([-1.0, -1.0, 1.0, 1.0]) @ affine
+
+
+def centred_anchors():
+    """MONAI now places its reference boxes half a step further along than when this model was trained, which
+    moves every result by 2.5 to 6 mm on each axis. This puts them back, whichever way the library does it."""
+    import torch
+    from monai.apps.detection.utils.anchor_utils import AnchorGeneratorWithAnchorShape
+
+    class Anchors(AnchorGeneratorWithAnchorShape):
+        def grid_anchors(self, grid_sizes, strides):
+            result = []
+            for anchors in super().grid_anchors(grid_sizes, strides):
+                middle = (anchors[0, :3] + anchors[0, 3:]) / 2
+                result.append(anchors - torch.cat([middle, middle]))
+            return result
+    return Anchors(feature_map_scales=(1, 2, 4), base_anchor_shapes=((6, 8, 4), (8, 6, 5), (10, 10, 6)))
+
+
+def tile_size(size, voxels, steps=(16, 16, 8)):
+    """The largest tile that fits: a whole scan at once is twice as fast as several overlapping parts."""
+    tile = list(size)
+    while np.prod(tile) > voxels:
+        axis = int(np.argmax([n / s for n, s in zip(tile, steps)]))
+        smaller = -(-int(tile[axis] * 0.6) // steps[axis]) * steps[axis]
+        if smaller >= tile[axis]:
+            break
+        tile[axis] = smaller
+    return tuple(tile)
+
+
+def fuse(views, overlap=0.22):
+    """Weighted box fusion: boxes seen in several mirrored views become one box, and its score is the average
+    over all views, so something seen in only one of eight counts for little."""
+    boxes = np.concatenate([b for b, _ in views]) if views else np.zeros((0, 6))
+    scores = np.concatenate([s for _, s in views]) if views else np.zeros(0)
+    source = np.concatenate([np.full(len(s), n) for n, (_, s) in enumerate(views)]) if views else np.zeros(0)
+    groups = []
+    for index in np.argsort(-scores):
+        box = boxes[index]
+        for group in groups:
+            shared = np.prod(np.clip(np.minimum(box[3:], group["box"][3:]) - np.maximum(box[:3], group["box"][:3]), 0, None))
+            union = np.prod(box[3:] - box[:3]) + np.prod(group["box"][3:] - group["box"][:3]) - shared
+            if shared / max(union, 1e-6) > overlap:
+                if source[index] not in group["views"]:
+                    group["views"].add(source[index])
+                    group["members"].append(index)
+                    weights = scores[group["members"]]
+                    group["box"] = (boxes[group["members"]] * weights[:, None]).sum(0) / weights.sum()
+                break
+        else:
+            groups.append({"box": box.astype(float), "members": [index], "views": {source[index]}})
+    found = sorted(((scores[g["members"]].sum() / len(views), g["box"]) for g in groups), key=lambda pair: -pair[0])
+    return np.array([b for _, b in found]).reshape(-1, 6), np.array([s for s, _ in found])
 
 
 def is_out_of_memory(error):
@@ -134,14 +189,26 @@ class Session:
         self.torch = torch
         self.cuda = torch.cuda.is_available() and self.job.get("device", "auto") != "cpu"
         if self.cuda:
-            # Windows drivers silently spill into slow shared memory; fail fast and fall back instead.
-            torch.cuda.set_per_process_memory_fraction(0.95)
+            # Windows does not report a full card: it moves data to ordinary memory, which is several times
+            # slower. Allow only what is free now, so that running out is an error with a proper answer.
+            free, total = torch.cuda.mem_get_info()
+            torch.cuda.set_per_process_memory_fraction(min(0.95, max(0.1, (free - 200e6) / total)))
 
     def load_volume(self):
-        import nibabel as nib
         self.volume = np.load(self.directory / "volume.npy")
         self.affine = lps_to_ras_affine(self.job["geometry"])
-        self.nifti = nib.Nifti1Image(self.volume.transpose(2, 1, 0), self.affine)
+        self.engines, self.engine_code = {}, load_engine()
+        # The slowest imports are not needed until later, so do them while the GPU maps the organs.
+        if any(spec["runner"] == "nodule-boxes" for spec in self.job["detectors"]):
+            import threading
+            threading.Thread(target=__import__, args=("monai.apps.detection.networks.retinanet_detector",), daemon=True).start()
+
+    def engine(self, device):
+        """The scan, ready on the chosen device."""
+        if device not in self.engines:
+            results = self.models / "totalseg" / "nnunet" / "results"
+            self.engines[device] = self.engine_code.Engine(self.volume, self.affine, "cuda" if device == "gpu" else "cpu", results)
+        return self.engines[device]
 
     def attempt(self, choices):
         """Run the first choice that fits in memory. Returns (value, mode, peak MB)."""
@@ -164,112 +231,130 @@ class Session:
         raise last or RuntimeError("No device is available.")
 
     # --- Volume detectors ----------------------------------------------------------------
-    def segment(self, task, device, **options):
-        from totalsegmentator.python_api import totalsegmentator
-        image = totalsegmentator(self.nifti, None, ml=True, task=task, device=device, quiet=True,
-                                 nr_thr_resamp=1, nr_thr_saving=1, skip_saving=True, **options)
-        labels = np.asarray(image.dataobj).astype(np.uint8)
-        if labels.shape != self.nifti.shape:
-            raise RuntimeError("The model returned a mask on a different grid.")
-        return labels.transpose(2, 1, 0)
-
-    def names(self, task):
-        from totalsegmentator.map_to_binary import class_map
-        return {int(k): v for k, v in class_map[task].items()}
-
     def map_anatomy(self):
-        task = "total_mr" if self.job["modality"] == "MR" else "total"
-        choices = [("gpu", "gpu", lambda d: self.segment(task, d, fast=True))]
-        if task == "total":
-            choices.append(("cpu, reduced resolution", "cpu", lambda d: self.segment(task, d, fastest=True)))
+        magnetic = self.job["modality"] == "MR"
+        choices = [("gpu", "gpu", lambda d: self.organs(d, 852 if magnetic else 297, 3.0)),
+                   ("gpu, in parts", "gpu", lambda d: self.organs(d, 852 if magnetic else 297, 3.0, low_memory=True))]
+        if magnetic:
+            choices.append(("cpu", "cpu", lambda d: self.organs(d, 852, 3.0)))
         else:
-            choices.append(("cpu", "cpu", lambda d: self.segment(task, d, fast=True)))
-        self.anatomy, mode, peak = self.attempt(choices)
-        self.anatomy_names = self.names(task)
-        np.savez_compressed(self.directory / "anatomy.npz", mask=self.anatomy)
+            choices.append(("cpu, reduced resolution", "cpu", lambda d: self.organs(d, 298, 6.0)))
+        (self.anatomy, self.anatomy_names), mode, peak = self.attempt(choices)
+        np.savez(self.directory / "anatomy.npz", mask=self.anatomy)
         return mode, peak
+
+    def organs(self, device, dataset, spacing, low_memory=False):
+        engine = self.engine(device)
+        labels, _, _, names = engine.predict(dataset, between=(spacing,) * 3, low_memory=low_memory)
+        return engine.to_original(labels).cpu().numpy(), names
 
     def organ_mask(self, prefixes):
         wanted = [k for k, name in self.anatomy_names.items() if name.startswith(tuple(prefixes))]
         return np.isin(self.anatomy, wanted)
 
+    def outline(self, spec, device, **options):
+        """Candidate regions, and how sure the model is of every voxel in them (0 to 255)."""
+        engine, network, torch = self.engine(device), spec["network"], self.torch
+        organs = engine.to_canonical(torch.as_tensor(self.organ_mask(network["organs"])).to(engine.device))
+        crop = engine.box(organs, network["margin_mm"])
+        names = {name: label for name, label in spec["labels"].items()}
+        numbers = {k: name for k, name in engine.shelf.peek(network["dataset"]).labels.items() if name in names}
+        if len(numbers) != len(names):
+            raise RuntimeError("The model does not have the expected labels.")
+        between = tuple(network["between"]) if network["between"] else None
+        _, chances, crop, _ = engine.predict(network["dataset"], crop, between, wanted=list(numbers), **options)
+        best, which = chances.max(dim=0)
+        mask = torch.zeros(engine.volume.shape, dtype=torch.uint8, device=engine.device)
+        sure = torch.zeros_like(mask)
+        likely = best >= CANDIDATE
+        mask[crop] = torch.where(likely, torch.tensor(list(numbers), dtype=torch.uint8, device=engine.device)[which], 0).to(torch.uint8)
+        sure[crop] = torch.where(likely, (best.float() * 255).round(), 0).to(torch.uint8)
+        mask, sure = engine.to_original(mask), engine.to_original(sure)
+        where = [mask.movedim(axis, 0).flatten(1).any(1).nonzero() for axis in range(3)]
+        low = [int(w[0]) if len(w) else 0 for w in where]
+        part = tuple(slice(a, int(w[-1]) + 1 if len(w) else 1) for a, w in zip(low, where))
+        return mask[part].cpu().numpy(), sure[part].cpu().numpy(), low, {k: names[name] for k, name in numbers.items()}
+
     def run_segmentation(self, spec):
-        task = spec["task"]
-        labels, mode, peak = self.attempt([
-            ("gpu", "gpu", lambda d: self.segment(task, d)),
-            ("gpu, in parts", "gpu", lambda d: self.segment(task, d, force_split=True)),
-            ("cpu", "cpu", lambda d: self.segment(task, d)),
+        (mask, sure, low, names), mode, peak = self.attempt([
+            ("gpu", "gpu", lambda d: self.outline(spec, d)),
+            ("gpu, in parts", "gpu", lambda d: self.outline(spec, d, low_memory=True)),
+            # Mirrored copies would take a processor many minutes.
+            ("cpu", "cpu", lambda d: self.outline(spec, d, mirror=False)),
         ])
-        names = self.names(task)
-        wanted = {k: spec["labels"][name] for k, name in names.items() if name in spec["labels"]}
-        mask = np.zeros_like(labels)
-        for value in wanted:
-            mask[labels == value] = value
         filename = f"{spec['id']}.npz"
-        np.savez_compressed(self.directory / filename, mask=mask)
-        return {"kind": "mask", "file": filename, "names": {str(k): v for k, v in wanted.items()}}, mode, peak
+        np.savez(self.directory / filename, mask=mask, sure=sure, low=low)
+        return {"kind": "mask", "file": filename, "names": {str(k): v for k, v in names.items()}}, mode, peak
 
     def run_nodule_boxes(self, spec):
         """MONAI model-zoo RetinaNet (LUNA16), configured as in the bundle's inference.json."""
-        import nibabel as nib
-        from monai.apps.detection.networks.retinanet_detector import RetinaNetDetector
-        from monai.apps.detection.networks.retinanet_network import RetinaNet, resnet_fpn_feature_extractor
-        from monai.apps.detection.utils.anchor_utils import AnchorGeneratorWithAnchorShape
-        from monai.data import MetaTensor
-        from monai.networks.nets.resnet import resnet50
-        from monai.transforms import Orientation, ScaleIntensityRange, Spacing
-        torch = self.torch
-
         lungs = self.organ_mask(["lung_"])
-        where = [np.flatnonzero(lungs.any(axis=tuple(a for a in range(3) if a != axis))) for axis in range(3)]
-        margin = [int(np.ceil(10 / s)) for s in self.job["geometry"]["spacing"][::-1]]
-        low = [max(0, int(w[0]) - m) for w, m in zip(where, margin)]
-        high = [min(n, int(w[-1]) + m + 1) for w, m, n in zip(where, margin, self.volume.shape)]
-        crop = tuple(slice(a, b) for a, b in zip(low, high))
-        affine = self.affine.copy()
-        affine[:3, 3] = (self.affine @ np.array([low[2], low[1], low[0], 1.0]))[:3]
-        image = MetaTensor(torch.as_tensor(self.volume[crop].transpose(2, 1, 0).copy())[None], affine=torch.as_tensor(affine))
-        image = Spacing(pixdim=(0.703125, 0.703125, 1.25))(Orientation(axcodes="RAS")(image))
-        resampled = np.asarray(image.affine, dtype=float)
-        image = ScaleIntensityRange(-1024.0, 300.0, 0.0, 1.0, clip=True)(image).as_tensor().float()
-
-        def detect(device_name, patch):
-            device = torch.device("cuda" if device_name == "gpu" else "cpu")
-            backbone = resnet50(spatial_dims=3, n_input_channels=1, conv1_t_stride=[2, 2, 1], conv1_t_size=[7, 7, 7])
-            network = RetinaNet(spatial_dims=3, num_classes=1, num_anchors=3, size_divisible=[16, 16, 8],
-                                feature_extractor=resnet_fpn_feature_extractor(backbone, 3, False, [1, 2], None))
-            network.load_state_dict(torch.load(self.models / "monai" / "lung_nodule_ct_detection.pt", map_location="cpu", weights_only=True))
-            detector = RetinaNetDetector(network=network.to(device), spatial_dims=3, num_classes=1, size_divisible=[16, 16, 8], debug=False,
-                anchor_generator=AnchorGeneratorWithAnchorShape(feature_map_scales=(1, 2, 4), base_anchor_shapes=((6, 8, 4), (8, 6, 5), (10, 10, 6))))
-            detector.set_target_keys(box_key="box", label_key="label")
-            detector.set_box_selector_parameters(score_thresh=0.02, topk_candidates_per_level=1000, nms_thresh=0.22, detections_per_img=300)
-            detector.set_sliding_window_inferer(roi_size=patch, overlap=0.25, sw_batch_size=1, mode="constant", device="cpu")
-            detector.eval()
-            large = any(n > p for n, p in zip(image.shape[1:], patch))
-            with torch.no_grad(), torch.autocast(device.type, enabled=device.type == "cuda"):
-                output = detector([image.to(device)], use_inferer=large)[0]
-            return output["box"].float().cpu().numpy(), output["label_scores"].float().cpu().numpy()
-
-        (boxes, scores), mode, peak = self.attempt([
-            ("gpu", "gpu", lambda d: detect(d, (256, 256, 128))),
-            ("gpu, in small parts", "gpu", lambda d: detect(d, (192, 192, 80))),
-            ("cpu", "cpu", lambda d: detect(d, (192, 192, 80))),
+        (boxes, scores, resampled), mode, peak = self.attempt([
+            ("gpu", "gpu", lambda d: self.boxes(d, lungs, self.torch.cuda.mem_get_info()[0] / BYTES_PER_VOXEL)),
+            ("gpu, in small parts", "gpu", lambda d: self.boxes(d, lungs, 4e6)),
+            ("cpu", "cpu", lambda d: self.boxes(d, lungs, 4e6, mirror=False)),
         ])
         # Resampled voxels -> RAS millimetres -> voxels of the original volume.
         to_original = np.linalg.inv(self.affine) @ resampled
         found, outside = [], 0
-        from scipy.ndimage import binary_dilation
-        near_lungs = binary_dilation(lungs, iterations=2)
         for box, score in zip(boxes, scores):
             corners = np.array([[x, y, z, 1] for x in box[[0, 3]] for y in box[[1, 4]] for z in box[[2, 5]]])
             voxels = (to_original @ corners.T).T[:, :3]
             lower, upper = voxels.min(axis=0), voxels.max(axis=0)
-            i, j, k = np.clip(np.rint((lower + upper) / 2).astype(int), 0, np.array(self.nifti.shape) - 1)
-            if not near_lungs[k, j, i]:
+            # The organ map leaves out the inside of a large nodule, so look at the whole box and its rim.
+            around = tuple(slice(max(0, int(a) - 2), max(0, int(np.ceil(b)) + 3)) for a, b in zip(lower[::-1], upper[::-1]))
+            if not lungs[around].any():
                 outside += 1
                 continue
             found.append({"low": lower.tolist(), "high": upper.tolist(), "score": float(score), "label": spec["labels"]["nodule"]})
         return {"kind": "boxes", "boxes": found, "ignored_outside_lungs": outside}, mode, peak
+
+    def boxes(self, device_name, lungs, capacity, mirror=True):
+        import itertools
+
+        from monai.apps.detection.networks.retinanet_detector import RetinaNetDetector
+        from monai.apps.detection.networks.retinanet_network import RetinaNet, resnet_fpn_feature_extractor
+        from monai.data import MetaTensor
+        from monai.networks.nets.resnet import resnet50
+        from monai.transforms import Orientation, Spacing
+        torch = self.torch
+        device = torch.device("cuda" if device_name == "gpu" else "cpu")
+        where = [np.flatnonzero(lungs.any(axis=tuple(a for a in range(3) if a != axis))) for axis in range(3)]
+        margin = [int(np.ceil(10 / s)) for s in self.job["geometry"]["spacing"][::-1]]
+        low = [max(0, int(w[0]) - m) for w, m in zip(where, margin)]
+        crop = tuple(slice(a, int(w[-1]) + m + 1) for a, w, m in zip(low, where, margin))
+        affine = self.affine.copy()
+        affine[:3, 3] = (self.affine @ np.array([low[2], low[1], low[0], 1.0]))[:3]
+        pixels = torch.as_tensor(self.volume[crop].transpose(2, 1, 0).copy(), device=device).float()[None]
+        image = Spacing(pixdim=(0.703125, 0.703125, 1.25))(Orientation(axcodes="RAS")(MetaTensor(pixels, affine=torch.as_tensor(affine))))
+        resampled = np.asarray(image.affine.cpu(), dtype=float)
+        image = ((image.as_tensor().float() + 1024) / 1324).clamp(0, 1)  # -1024 to 300 HU
+        # Fill up with air to whole steps of the network. Left to the library, padding moves boxes by several voxels.
+        size = [max(64, -(-n // step) * step) for n, step in zip(image.shape[1:], (16, 16, 8))]
+        patch = tile_size(size, capacity)
+        image = torch.nn.functional.pad(image, [v for n, m in zip(reversed(image.shape[1:]), reversed(size)) for v in (0, m - n)])
+
+        backbone = resnet50(spatial_dims=3, n_input_channels=1, conv1_t_stride=[2, 2, 1], conv1_t_size=[7, 7, 7])
+        network = RetinaNet(spatial_dims=3, num_classes=1, num_anchors=3, size_divisible=[16, 16, 8],
+                            feature_extractor=resnet_fpn_feature_extractor(backbone, 3, False, [1, 2], None))
+        network.load_state_dict(torch.load(self.models / "monai" / "lung_nodule_ct_detection.pt", map_location="cpu", weights_only=True))
+        detector = RetinaNetDetector(network=network.to(device), spatial_dims=3, num_classes=1, size_divisible=[16, 16, 8], debug=False,
+                                     anchor_generator=centred_anchors())
+        detector.set_target_keys(box_key="box", label_key="label")
+        detector.set_box_selector_parameters(score_thresh=0.02, topk_candidates_per_level=1000, nms_thresh=0.22, detections_per_img=300)
+        detector.set_sliding_window_inferer(roi_size=patch, overlap=0.25, sw_batch_size=1, mode="constant", device=device)
+        detector.eval()
+        large, views = any(n > p for n, p in zip(size, patch)), []
+        # The model was trained on mirrored scans too, so each mirrored view is an independent look.
+        for flip in [c for n in range(4) for c in itertools.combinations(range(3), n)] if mirror else [()]:
+            view = image.flip([axis + 1 for axis in flip]) if flip else image
+            with torch.no_grad(), torch.autocast(device.type, enabled=device.type == "cuda"):
+                output = detector([view], use_inferer=large)[0]
+            box = output["box"].float().cpu().numpy()
+            for axis in flip:  # Voxel n of the mirrored copy is voxel size - 1 - n of the scan.
+                box[:, [axis, axis + 3]] = size[axis] - 1 - box[:, [axis + 3, axis]]
+            views.append((box, output["label_scores"].float().cpu().numpy()))
+        return (*fuse(views), resampled)
 
     # --- Chest radiograph ----------------------------------------------------------------
     def run_chest_xray(self, spec):
@@ -328,12 +413,12 @@ class Session:
             emit(event="progress", done=0, total=total, label="Mapping anatomy")
             started = time.monotonic()
             self.load_volume()
-            prepare_totalsegmentator(self.models)
             mode, peak = self.map_anatomy()
             result["anatomy"] = {"file": "anatomy.npz", "names": {str(k): v for k, v in self.anatomy_names.items()},
                                  "mode": mode, "peak_mb": peak, "seconds": round(time.monotonic() - started, 1)}
         for position, spec in enumerate(specs):
             emit(event="progress", done=position + (1 if volumetric else 0), total=total, label=spec["name"])
+            following = next((s for s in specs[position + 1:] if s.get("network")), None)
             started = time.monotonic()
             outcome = {"id": spec["id"], "status": "completed", "reason": None, "mode": None, "peak_mb": None, "output": None}
             try:
@@ -341,6 +426,8 @@ class Session:
                 if reason:
                     outcome.update(status="skipped", reason=reason)
                 else:
+                    if following and self.cuda and not self.missing_organs(following):
+                        self.engine("gpu").shelf.order(following["network"]["dataset"])  # Read it from disk meanwhile.
                     outcome["output"], outcome["mode"], outcome["peak_mb"] = runners[spec["runner"]](spec)
             except Exception as error:  # One failing model must not hide the others' findings.
                 import traceback

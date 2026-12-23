@@ -186,10 +186,12 @@ class Detection:
         """One detector's raw output as measured regions, and how many were left out."""
         if output["kind"] == "mask":
             with np.load(directory / output["file"]) as data:
-                mask = data["mask"]
-            if mask.shape != volume.shape:
+                mask, sure, low = data["mask"], data["sure"], [int(a) for a in data["low"]]
+            if mask.shape != sure.shape or len(low) != 3 or min(low) < 0 or any(a + n > m for a, n, m in zip(low, mask.shape, volume.shape)):
                 raise ValueError("The mask does not match this series.")
-            return regions.from_mask(volume, geometry, mask, {int(k): v for k, v in output["names"].items()}, detector.minimum_ml)
+            found, dropped = regions.from_mask(volume, geometry, mask, {int(k): v for k, v in output["names"].items()}, detector.minimum_ml, sure, low)
+            kept = [f for f in found if f["score"] >= detector.thresholds["high"]]
+            return kept, dropped + len(found) - len(kept)
         if output["kind"] == "boxes":
             kept = [b for b in output["boxes"] if b["score"] >= detector.thresholds["high"]]
             return regions.from_boxes(volume, geometry, kept), len(output["boxes"]) - len(kept) + output["ignored_outside_lungs"]

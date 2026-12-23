@@ -39,7 +39,10 @@ if job["kind"] == "volume":
         if detector["id"] == "nodule-seg":
             mask = np.zeros(volume.shape, np.uint8)
             mask[tuple(bright.T)] = 1
-            np.savez_compressed(directory / "nodule-seg.npz", mask=mask)
+            sure = mask * 250
+            if behaviour == "faint":  # A second, unlikely region.
+                mask[0, :3, :3], sure[0, :3, :3] = 1, 80
+            np.savez_compressed(directory / "nodule-seg.npz", mask=mask, sure=sure, low=[0, 0, 0])
             outcome["output"] = {"kind": "mask", "file": "nodule-seg.npz", "names": {"1": "Lung nodule"}}
         elif detector["id"] == "nodule-box":
             outcome["output"] = {"kind": "boxes", "ignored_outside_lungs": 1, "boxes": [
@@ -49,7 +52,7 @@ if job["kind"] == "volume":
         elif detector["id"] == "liver-lesion" and behaviour in ("wrong shape", "damaged file", "missing file", "nonsense"):
             outcome["output"] = {"kind": "mask", "file": "bad.npz", "names": {"1": "Liver lesion"}}
             if behaviour == "wrong shape":
-                np.savez_compressed(directory / "bad.npz", mask=np.ones((2, 2, 2), np.uint8))
+                np.savez_compressed(directory / "bad.npz", mask=np.ones((2, 2, 2), np.uint8), sure=np.ones((2, 2, 2), np.uint8), low=[10**6, 0, 0])
             elif behaviour == "damaged file":
                 (directory / "bad.npz").write_bytes(b"PK\x03\x04 cut off")
             elif behaviour == "nonsense":
@@ -57,7 +60,7 @@ if job["kind"] == "volume":
         elif detector["id"] == "liver-lesion" and behaviour == "misplaced":
             mask = np.zeros(volume.shape, np.uint8)
             mask[tuple(bright.T)] = 1
-            np.savez_compressed(directory / "liver-lesion.npz", mask=mask)
+            np.savez_compressed(directory / "liver-lesion.npz", mask=mask, sure=mask * 250, low=[0, 0, 0])
             outcome["output"] = {"kind": "mask", "file": "liver-lesion.npz", "names": {"1": "Liver lesion"}}
         elif detector["id"] == "effusion":
             outcome.update(status="failed", reason="Not enough memory.")

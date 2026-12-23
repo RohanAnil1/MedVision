@@ -13,7 +13,7 @@ from pydicom.uid import generate_uid
 
 from medvision.app import create_app
 from medvision.archive import Archive
-from medvision.detect.registry import DETECTORS
+from medvision.detect.registry import BY_ID, DETECTORS
 from medvision.detect.service import MANIFEST, WORKER, Detection
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_detection_worker.py"))]
@@ -68,7 +68,7 @@ def test_findings_are_measured_merged_and_tied_to_images(client, scan):
     found = client.get(f"/api/v1/series/{scan}/findings").json()["findings"]
     assert len(found) == 2
     top = found[0]
-    assert {s["detector"] for s in top["sources"]} == {"nodule-seg", "nodule-box"} and top["score"] == 0.9
+    assert {s["detector"] for s in top["sources"]} == {"nodule-seg", "nodule-box"} and top["score"] == pytest.approx(250 / 255, abs=0.001)
     assert top["location"] == "right upper lobe" and top["slices"] == 3 and top["units"] == "HU"
     # Stored 520 * slope 2 - 1000.
     assert top["measurements"]["mean"] == 40
@@ -272,3 +272,40 @@ def test_worker_can_start_children_and_stops_with_the_backend(tmp_path):
     finally:
         process.kill()
         process.stdout.close()
+
+
+def isolated(code):
+    """Runs a few lines with worker.py loaded. Loading it blocks networking, so it gets a process of its own."""
+    start = f'import importlib.util\nspec = importlib.util.spec_from_file_location("worker", r"{WORKER}")\nworker = importlib.util.module_from_spec(spec); spec.loader.exec_module(worker)\nimport numpy as np\n'
+    done = subprocess.run([sys.executable, "-c", start + code], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+
+
+def test_mirrored_views_are_fused_and_lone_boxes_count_for_little():
+    isolated("""
+near = [np.array([[10., 10, 10, 20, 20, 20]]) + shift for shift in (0, 1, -1, 0)]
+views = [(box, np.array([0.8])) for box in near]
+views[2] = (np.vstack([near[2], [[50, 50, 50, 60, 60, 60]]]), np.array([0.8, 0.8]))
+boxes, scores = worker.fuse(views)
+assert np.allclose(scores, [0.8, 0.2]) and np.allclose(boxes[0], [10, 10, 10, 20, 20, 20], atol=0.01), (boxes, scores)
+twice = [(np.vstack([near[0], near[1]]), np.array([0.9, 0.8]))]
+assert np.allclose(worker.fuse(twice)[1], [0.9])  # The same view cannot support itself.
+assert len(worker.fuse([(np.zeros((0, 6)), np.zeros(0))] * 8)[1]) == 0
+""")
+
+
+def test_tiles_shrink_to_the_free_memory_in_whole_steps():
+    isolated("""
+assert worker.tile_size([512, 432, 264], 1e9) == (512, 432, 264)
+for room in (40e6, 20e6, 4e6):
+    tile = worker.tile_size([512, 432, 264], room)
+    assert np.prod(tile) <= room and all(n % s == 0 for n, s in zip(tile, (16, 16, 8))), tile
+""")
+
+
+def test_faint_regions_are_offered_at_high_sensitivity_only(client, scan, monkeypatch):
+    monkeypatch.setenv("FAKE_DETECTION", "faint")
+    assert detect(client, scan)["status"] == "completed"
+    scores = sorted(s["score"] for f in client.get(f"/api/v1/series/{scan}/findings").json()["findings"] for s in f["sources"] if s["detector"] == "nodule-seg")
+    levels = BY_ID["nodule-seg"].thresholds
+    assert len(scores) == 2 and levels["high"] <= scores[0] < levels["balanced"] < levels["strict"] <= scores[1]

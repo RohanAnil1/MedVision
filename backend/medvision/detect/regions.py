@@ -100,23 +100,38 @@ def describe(volume, geometry, region, low, **extra):
         "warnings": ["Reaches the edge of the scan; it may continue outside."] if touching else [], **extra}
 
 
-def from_mask(volume, geometry, mask, names, minimum_ml):
-    """Split a label mask into separate measured regions, largest first."""
+def from_mask(volume, geometry, mask, names, minimum_ml, sure=None, low=(0, 0, 0)):
+    """Split a label mask into separate measured regions, the surest and largest first.
+
+    `sure` holds the model's probability for every voxel (0 to 255) and `low` the position of the first voxel.
+    The outline follows the voxels that are more likely than not. A region without any such voxel is still
+    returned, with its low score, so that a person can ask for higher sensitivity.
+    """
     voxel_ml = float(np.prod(geometry["spacing"])) / 1000
-    regions, dropped = [], 0
+    regions, dropped, touch = [], 0, np.ones((3, 3, 3))
     for value, name in names.items():
-        components, count = ndimage.label(mask == value, structure=np.ones((3, 3, 3)))
-        if not count:
-            continue
-        sizes = np.bincount(components.ravel())[1:]
-        for index, box in enumerate(ndimage.find_objects(components)):
-            if sizes[index] * voxel_ml < minimum_ml:
-                dropped += 1
+        candidate = mask == value
+        firm = candidate if sure is None else candidate & (sure >= 128)
+        faint = None
+        if sure is not None:
+            joined, _ = ndimage.label(candidate, structure=touch)
+            faint = candidate & ~np.isin(joined, np.unique(joined[firm]))
+        for part in (firm, faint):
+            if part is None or not part.any():
                 continue
-            regions.append((int(sizes[index]), name, components[box] == index + 1, [s.start for s in box]))
-    regions.sort(key=lambda r: -r[0])
+            components, _ = ndimage.label(part, structure=touch)
+            sizes = np.bincount(components.ravel())[1:]
+            for index, box in enumerate(ndimage.find_objects(components)):
+                if sizes[index] * voxel_ml < minimum_ml:
+                    dropped += 1
+                    continue
+                region = components[box] == index + 1
+                score = None if sure is None else round(float(sure[box][region].max()) / 255, 3)
+                regions.append((score, int(sizes[index]), name, region, [int(s.start + a) for s, a in zip(box, low)]))
+    regions.sort(key=lambda r: (-(r[0] or 0), -r[1]))
     dropped += max(0, len(regions) - MAXIMUM_REGIONS)
-    return [describe(volume, geometry, region, low, label=name, shape="outline") for _, name, region, low in regions[:MAXIMUM_REGIONS]], dropped
+    return [describe(volume, geometry, region, start, label=name, shape="outline", score=score)
+            for score, _, name, region, start in regions[:MAXIMUM_REGIONS]], dropped
 
 
 def from_boxes(volume, geometry, boxes):

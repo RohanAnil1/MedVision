@@ -113,3 +113,22 @@ def test_radiograph_heatmap_maps_back_to_the_uncropped_image():
     assert [f["label"] for f in found] == ["Lung opacity"]
     # Cell (row 1, column 5) of a 7x7 grid covers x 714-857 and y 143-286 of the square.
     assert found[0]["centre"][1:] == pytest.approx([214, 200 + 786], abs=25)
+
+
+def test_unlikely_regions_keep_their_low_score_and_do_not_widen_likely_ones():
+    volume, g = np.zeros((6, 40, 40), np.float32), geometry()
+    mask, sure = np.zeros((3, 40, 40), np.uint8), np.zeros((3, 40, 40), np.uint8)
+    mask[1, 5:15, 5:15], sure[1, 5:15, 5:15] = 1, 60  # A faint rim around a likely centre.
+    sure[1, 8:12, 8:12] = 240
+    mask[1, 25:30, 25:30], sure[1, 25:30, 25:30] = 1, 90  # Faint throughout.
+    found, dropped = regions.from_mask(volume, g, mask, {1: "Lung nodule"}, 0, sure, (2, 0, 0))
+    assert dropped == 0 and [f["score"] for f in found] == [round(240 / 255, 3), round(90 / 255, 3)]
+    assert found[0]["bounds"] == [[3, 8, 8], [3, 11, 11]] and found[0]["key_slice"] == 3
+    assert found[1]["bounds"] == [[3, 25, 25], [3, 29, 29]]
+
+
+def test_two_likely_regions_joined_by_a_faint_bridge_stay_two():
+    mask, sure = np.zeros((1, 10, 30), np.uint8), np.zeros((1, 10, 30), np.uint8)
+    mask[0, 4:7, 2:28], sure[0, 4:7, 2:28] = 1, 50
+    sure[0, 4:7, 2:8] = sure[0, 4:7, 20:28] = 255
+    assert len(regions.from_mask(mask.astype(np.float32), geometry(), mask, {1: "Cyst"}, 0, sure)[0]) == 2
