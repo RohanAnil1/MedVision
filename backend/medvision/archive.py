@@ -10,6 +10,9 @@ import pydicom
 from pydicom.uid import UID
 
 
+SCHEMA_VERSION = 2
+
+
 class ImagingError(ValueError):
     pass
 
@@ -38,6 +41,9 @@ class Archive:
         self.db_path = self.root / "archive.sqlite3"
         self.lock = threading.RLock()
         with self.connect() as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
+                raise RuntimeError("This study archive was created by a newer version of MedVision.")
+            # Every statement only adds tables, so a version 1 archive upgrades in place.
             db.executescript("""
                 PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -51,7 +57,20 @@ class Archive:
                 CREATE TABLE IF NOT EXISTS annotations(
                   id TEXT PRIMARY KEY, series_uid TEXT NOT NULL, body TEXT NOT NULL,
                   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-                PRAGMA user_version=1;
+                CREATE TABLE IF NOT EXISTS detection_runs(
+                  id TEXT PRIMARY KEY, series_uid TEXT NOT NULL, body TEXT NOT NULL,
+                  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE INDEX IF NOT EXISTS detection_run_index ON detection_runs(series_uid);
+                CREATE TABLE IF NOT EXISTS findings(
+                  id TEXT PRIMARY KEY, series_uid TEXT NOT NULL, status TEXT NOT NULL,
+                  body TEXT NOT NULL, outlines TEXT NOT NULL,
+                  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE INDEX IF NOT EXISTS finding_index ON findings(series_uid);
+                CREATE TABLE IF NOT EXISTS ai_log(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  purpose TEXT NOT NULL, model TEXT NOT NULL, series_uid TEXT, images INTEGER NOT NULL,
+                  characters INTEGER NOT NULL, tokens INTEGER, status TEXT NOT NULL);
+                PRAGMA user_version=2;
             """)
         self.storage.mkdir(parents=True, exist_ok=True)
 
@@ -194,13 +213,17 @@ class Archive:
             study["instance_count"] += 1
             series = study["series"].setdefault(image["series_uid"], {
                 "series_uid": image["series_uid"], "description": image["series_description"],
-                "modality": image["modality"], "instance_count": 0, "frame_count": 0, "first_instance_id": image["id"],
+                "modality": image["modality"], "instance_count": 0, "frame_count": 0, "first_instance_id": image["id"], "images": [],
             })
             series["instance_count"] += 1
             series["frame_count"] += image["frames"]
+            series["images"].append(image["id"])
         results = []
         for study in groups.values():
             study["series"] = list(study["series"].values())
+            for series in study["series"]:
+                images = series.pop("images")
+                series["preview_instance_id"] = images[len(images) // 2]
             if query.casefold() in json.dumps(study).casefold():
                 results.append(study)
         return sorted(results, key=lambda s: s["study_date"], reverse=True)

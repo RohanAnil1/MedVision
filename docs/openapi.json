@@ -410,6 +410,24 @@
               "default": false,
               "title": "Invert"
             }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 1024,
+                  "minimum": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            }
           }
         ],
         "responses": {
@@ -878,6 +896,322 @@
           }
         }
       }
+    },
+    "/api/v1/series/{series_uid}/detectors": {
+      "get": {
+        "summary": "Options",
+        "operationId": "options_api_v1_series__series_uid__detectors_get",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionOptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{series_uid}/detections": {
+      "post": {
+        "summary": "Start",
+        "operationId": "start_api_v1_series__series_uid__detections_post",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/detections/{job_id}": {
+      "get": {
+        "summary": "Job",
+        "operationId": "job_api_v1_detections__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/detections/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_detections__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectionJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{series_uid}/findings": {
+      "get": {
+        "summary": "Findings",
+        "operationId": "findings_api_v1_series__series_uid__findings_get",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{series_uid}/findings/outlines": {
+      "get": {
+        "summary": "Outlines",
+        "operationId": "outlines_api_v1_series__series_uid__findings_outlines_get",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "minItems": 2,
+                          "maxItems": 2
+                        }
+                      }
+                    }
+                  },
+                  "title": "Response Outlines Api V1 Series  Series Uid  Findings Outlines Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/findings/{finding_id}": {
+      "put": {
+        "summary": "Update",
+        "operationId": "update_api_v1_findings__finding_id__put",
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -995,6 +1329,622 @@
           "files"
         ],
         "title": "Body_import_files_api_v1_imports_post"
+      },
+      "DetectionJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectionRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "progress",
+          "label",
+          "result",
+          "error"
+        ],
+        "title": "DetectionJob"
+      },
+      "DetectionOptions": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "volume",
+              "image"
+            ],
+            "title": "Kind"
+          },
+          "detectors": {
+            "items": {
+              "$ref": "#/components/schemas/DetectorResponse"
+            },
+            "type": "array",
+            "title": "Detectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "reason",
+          "kind",
+          "detectors"
+        ],
+        "title": "DetectionOptions"
+      },
+      "DetectionRequest": {
+        "properties": {
+          "detectors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detectors"
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "cpu"
+            ],
+            "title": "Device",
+            "default": "auto"
+          }
+        },
+        "type": "object",
+        "title": "DetectionRequest"
+      },
+      "DetectionRun": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "detectors": {
+            "items": {
+              "$ref": "#/components/schemas/DetectorOutcome"
+            },
+            "type": "array",
+            "title": "Detectors"
+          },
+          "organs": {
+            "items": {
+              "$ref": "#/components/schemas/Organ"
+            },
+            "type": "array",
+            "title": "Organs"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "found": {
+            "type": "integer",
+            "title": "Found"
+          },
+          "already_reviewed": {
+            "type": "integer",
+            "title": "Already Reviewed"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "detectors",
+          "organs",
+          "notes",
+          "found",
+          "already_reviewed"
+        ],
+        "title": "DetectionRun"
+      },
+      "DetectorOutcome": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "skipped",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "peak_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Mb"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "ignored": {
+            "type": "integer",
+            "title": "Ignored"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "reason",
+          "mode",
+          "peak_mb",
+          "seconds",
+          "count",
+          "ignored",
+          "note"
+        ],
+        "title": "DetectorOutcome"
+      },
+      "DetectorResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "finds": {
+            "type": "string",
+            "title": "Finds"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "licence": {
+            "type": "string",
+            "title": "Licence"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "thresholds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thresholds"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "finds",
+          "source",
+          "licence",
+          "note",
+          "thresholds",
+          "ready"
+        ],
+        "title": "DetectorResponse"
+      },
+      "Finding": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "series_uid": {
+            "type": "string",
+            "title": "Series Uid"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "outline",
+              "box",
+              "area"
+            ],
+            "title": "Shape"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "instance_id": {
+            "type": "string",
+            "title": "Instance Id"
+          },
+          "frame": {
+            "type": "integer",
+            "title": "Frame"
+          },
+          "slices": {
+            "type": "integer",
+            "title": "Slices"
+          },
+          "units": {
+            "type": "string",
+            "title": "Units"
+          },
+          "measurements": {
+            "$ref": "#/components/schemas/FindingMeasurements"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "second_look": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SecondLook"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "series_uid",
+          "label",
+          "location",
+          "status",
+          "shape",
+          "score",
+          "sources",
+          "instance_id",
+          "frame",
+          "slices",
+          "units",
+          "measurements",
+          "warnings",
+          "note",
+          "second_look"
+        ],
+        "title": "Finding"
+      },
+      "FindingMeasurements": {
+        "properties": {
+          "longest_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Mm"
+          },
+          "volume_ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Ml"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "FindingMeasurements"
+      },
+      "FindingUpdate": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "proposed",
+                  "accepted",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "FindingUpdate"
+      },
+      "FindingsResponse": {
+        "properties": {
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectionRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "findings"
+        ],
+        "title": "FindingsResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1400,6 +2350,29 @@
         ],
         "title": "ObliqueRequest"
       },
+      "Organ": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "volume_ml": {
+            "type": "number",
+            "title": "Volume Ml"
+          },
+          "cut_off": {
+            "type": "boolean",
+            "title": "Cut Off"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "volume_ml",
+          "cut_off"
+        ],
+        "title": "Organ"
+      },
       "ReconstructionGridResponse": {
         "properties": {
           "plane": {
@@ -1512,6 +2485,34 @@
         ],
         "title": "ReconstructionGridResponse"
       },
+      "SecondLook": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "agrees",
+              "unsure",
+              "disagrees"
+            ],
+            "title": "Verdict"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "description",
+          "model"
+        ],
+        "title": "SecondLook"
+      },
       "SeriesResponse": {
         "properties": {
           "series_uid": {
@@ -1537,6 +2538,10 @@
           "first_instance_id": {
             "type": "string",
             "title": "First Instance Id"
+          },
+          "preview_instance_id": {
+            "type": "string",
+            "title": "Preview Instance Id"
           }
         },
         "type": "object",
@@ -1546,7 +2551,8 @@
           "modality",
           "instance_count",
           "frame_count",
-          "first_instance_id"
+          "first_instance_id",
+          "preview_instance_id"
         ],
         "title": "SeriesResponse"
       },
@@ -1572,6 +2578,36 @@
           "max_volume_bytes"
         ],
         "title": "SettingsResponse"
+      },
+      "Source": {
+        "properties": {
+          "detector": {
+            "type": "string",
+            "title": "Detector"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detector",
+          "name",
+          "score"
+        ],
+        "title": "Source"
       },
       "StorageRequest": {
         "properties": {

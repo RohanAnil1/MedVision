@@ -36,6 +36,7 @@ class SeriesResponse(BaseModel):
     instance_count: int
     frame_count: int
     first_instance_id: str
+    preview_instance_id: str
 
 
 class StudyResponse(BaseModel):

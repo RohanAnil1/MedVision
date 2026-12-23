@@ -90,7 +90,8 @@ def png(array):
     return out.getvalue()
 
 
-def build_volume(archive, series_uid):
+def volume_layout(archive, series_uid):
+    """Validate a series as a regular volume. Returns ordered (instance id, path, frame), shape and geometry."""
     instances = archive.instances(series_uid)
     if not instances:
         raise ImagingError("Series is empty.")
@@ -116,7 +117,7 @@ def build_volume(archive, series_uid):
             geom = frame_geometry(ds, frame)
             if any(geom[k] is None for k in ("position", "orientation", "spacing")):
                 raise ImagingError("Patient geometry is missing; this series cannot form a volume.")
-            references.append((record["path"], frame))
+            references.append((instance["id"], record["path"], frame))
             geometries.append(geom)
     if len(frame_of_reference) != 1:
         raise ImagingError("Mixed frames of reference.")
@@ -146,12 +147,18 @@ def build_volume(archive, series_uid):
     residual = positions - positions[0] - np.outer(np.arange(len(order)) * dz, normal)
     if np.max(np.abs(residual)) > 0.05:
         raise ImagingError("Tilted or displaced slice origins require explicit resampling.")
-    volume = np.empty((len(order), *shape), dtype=np.float32)
-    for z, idx in enumerate(order):
-        volume[z] = pixels(Path(references[idx][0]), references[idx][1])[1]
-    return volume, {"origin": positions[0].tolist(), "direction": [*x_axis.tolist(), *y_axis.tolist(), *normal.tolist()],
-                    "spacing": [float(spacing[1]), float(spacing[0]), dz], "dimensions": [shape[1], shape[0], len(order)],
-                    "frame_of_reference_uid": next(iter(frame_of_reference))}
+    geometry = {"origin": positions[0].tolist(), "direction": [*x_axis.tolist(), *y_axis.tolist(), *normal.tolist()],
+                "spacing": [float(spacing[1]), float(spacing[0]), dz], "dimensions": [shape[1], shape[0], len(order)],
+                "frame_of_reference_uid": next(iter(frame_of_reference))}
+    return [references[idx] for idx in order], shape, geometry
+
+
+def build_volume(archive, series_uid):
+    references, shape, geometry = volume_layout(archive, series_uid)
+    volume = np.empty((len(references), *shape), dtype=np.float32)
+    for z, (_, path, frame) in enumerate(references):
+        volume[z] = pixels(Path(path), frame)[1]
+    return volume, geometry
 
 
 def reconstruct(volume, plane, index, projection="slice"):

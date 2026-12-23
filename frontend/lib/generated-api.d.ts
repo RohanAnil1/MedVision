@@ -328,6 +328,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/series/{series_uid}/detectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_v1_series__series_uid__detectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/series/{series_uid}/detections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_series__series_uid__detections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/detections/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job */
+        get: operations["job_api_v1_detections__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/detections/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v1_detections__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/series/{series_uid}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Findings */
+        get: operations["findings_api_v1_series__series_uid__findings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/series/{series_uid}/findings/outlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Outlines */
+        get: operations["outlines_api_v1_series__series_uid__findings_outlines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update */
+        put: operations["update_api_v1_findings__finding_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -372,6 +491,188 @@ export interface components {
         Body_import_files_api_v1_imports_post: {
             /** Files */
             files: string[];
+        };
+        /** DetectionJob */
+        DetectionJob: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
+            /** Progress */
+            progress: number;
+            /** Label */
+            label: string | null;
+            result: components["schemas"]["DetectionRun"] | null;
+            /** Error */
+            error: string | null;
+        };
+        /** DetectionOptions */
+        DetectionOptions: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "volume" | "image";
+            /** Detectors */
+            detectors: components["schemas"]["DetectorResponse"][];
+        };
+        /** DetectionRequest */
+        DetectionRequest: {
+            /** Detectors */
+            detectors?: string[] | null;
+            /**
+             * Device
+             * @default auto
+             * @enum {string}
+             */
+            device: "auto" | "cpu";
+        };
+        /** DetectionRun */
+        DetectionRun: {
+            /** Id */
+            id: string;
+            /** Device */
+            device: string;
+            /** Detectors */
+            detectors: components["schemas"]["DetectorOutcome"][];
+            /** Organs */
+            organs: components["schemas"]["Organ"][];
+            /** Notes */
+            notes: string[];
+            /** Found */
+            found: number;
+            /** Already Reviewed */
+            already_reviewed: number;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** DetectorOutcome */
+        DetectorOutcome: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "skipped" | "failed";
+            /** Reason */
+            reason: string | null;
+            /** Mode */
+            mode: string | null;
+            /** Peak Mb */
+            peak_mb: number | null;
+            /** Seconds */
+            seconds: number;
+            /** Count */
+            count: number;
+            /** Ignored */
+            ignored: number;
+            /** Note */
+            note: string;
+        };
+        /** DetectorResponse */
+        DetectorResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Finds */
+            finds: string;
+            /** Source */
+            source: string;
+            /** Licence */
+            licence: string;
+            /** Note */
+            note: string;
+            /** Thresholds */
+            thresholds: {
+                [key: string]: number;
+            } | null;
+            /** Ready */
+            ready: boolean;
+        };
+        /** Finding */
+        Finding: {
+            /** Id */
+            id: string;
+            /** Series Uid */
+            series_uid: string;
+            /** Label */
+            label: string;
+            /** Location */
+            location: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "accepted" | "rejected";
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "outline" | "box" | "area";
+            /** Score */
+            score: number | null;
+            /** Sources */
+            sources: components["schemas"]["Source"][];
+            /** Instance Id */
+            instance_id: string;
+            /** Frame */
+            frame: number;
+            /** Slices */
+            slices: number;
+            /** Units */
+            units: string;
+            measurements: components["schemas"]["FindingMeasurements"];
+            /** Warnings */
+            warnings: string[];
+            /** Note */
+            note: string;
+            second_look: components["schemas"]["SecondLook"] | null;
+        };
+        /** FindingMeasurements */
+        FindingMeasurements: {
+            /** Longest Mm */
+            longest_mm?: number | null;
+            /** Volume Ml */
+            volume_ml?: number | null;
+            /** Mean */
+            mean?: number | null;
+            /** Std */
+            std?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+            /**
+             * Estimated
+             * @default false
+             */
+            estimated: boolean;
+        };
+        /** FindingUpdate */
+        FindingUpdate: {
+            /** Status */
+            status?: ("proposed" | "accepted" | "rejected") | null;
+            /** Label */
+            label?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** FindingsResponse */
+        FindingsResponse: {
+            run: components["schemas"]["DetectionRun"] | null;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -514,6 +815,15 @@ export interface components {
              */
             width: number;
         };
+        /** Organ */
+        Organ: {
+            /** Name */
+            name: string;
+            /** Volume Ml */
+            volume_ml: number;
+            /** Cut Off */
+            cut_off: boolean;
+        };
         /** ReconstructionGridResponse */
         ReconstructionGridResponse: {
             /**
@@ -555,6 +865,18 @@ export interface components {
             /** Slice Spacing */
             slice_spacing: number;
         };
+        /** SecondLook */
+        SecondLook: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "agrees" | "unsure" | "disagrees";
+            /** Description */
+            description: string;
+            /** Model */
+            model: string;
+        };
         /** SeriesResponse */
         SeriesResponse: {
             /** Series Uid */
@@ -569,6 +891,8 @@ export interface components {
             frame_count: number;
             /** First Instance Id */
             first_instance_id: string;
+            /** Preview Instance Id */
+            preview_instance_id: string;
         };
         /** SettingsResponse */
         SettingsResponse: {
@@ -578,6 +902,15 @@ export interface components {
             networking_enabled: boolean;
             /** Max Volume Bytes */
             max_volume_bytes: number;
+        };
+        /** Source */
+        Source: {
+            /** Detector */
+            detector: string;
+            /** Name */
+            name: string;
+            /** Score */
+            score: number | null;
         };
         /** StorageRequest */
         StorageRequest: {
@@ -924,6 +1257,7 @@ export interface operations {
                 center?: number | null;
                 width?: number | null;
                 invert?: boolean;
+                size?: number | null;
             };
             header?: never;
             path: {
@@ -1259,6 +1593,238 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_v1_series__series_uid__detectors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectionOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_series__series_uid__detections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DetectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectionJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_api_v1_detections__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectionJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_detections__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectionJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    findings_api_v1_series__series_uid__findings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    outlines_api_v1_series__series_uid__findings_outlines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: {
+                            [key: string]: [
+                                number,
+                                number
+                            ][][];
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_findings__finding_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Finding"];
                 };
             };
             /** @description Validation Error */
