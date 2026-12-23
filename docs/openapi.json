@@ -1212,10 +1212,722 @@
           }
         }
       }
+    },
+    "/api/v1/ai/status": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_api_v1_ai_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/settings": {
+      "put": {
+        "summary": "Settings",
+        "operationId": "settings_api_v1_ai_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AISettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/key": {
+      "put": {
+        "summary": "Save Key",
+        "operationId": "save_key_api_v1_ai_key_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Key",
+        "operationId": "delete_key_api_v1_ai_key_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/test": {
+      "post": {
+        "summary": "Test",
+        "operationId": "test_api_v1_ai_test_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/log": {
+      "get": {
+        "summary": "Log",
+        "operationId": "log_api_v1_ai_log_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AILogEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Log Api V1 Ai Log Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{series_uid}/ai/images": {
+      "get": {
+        "summary": "Permission",
+        "operationId": "permission_api_v1_series__series_uid__ai_images_get",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePermission"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Permit",
+        "operationId": "permit_api_v1_series__series_uid__ai_images_put",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImagePermission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagePermission"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{series_uid}/ai/preview": {
+      "post": {
+        "summary": "Preview",
+        "operationId": "preview_api_v1_series__series_uid__ai_preview_post",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{series_uid}/ai/reviews": {
+      "post": {
+        "summary": "Review",
+        "operationId": "review_api_v1_series__series_uid__ai_reviews_post",
+        "parameters": [
+          {
+            "name": "series_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Series Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/reviews/{job_id}": {
+      "get": {
+        "summary": "Job",
+        "operationId": "job_api_v1_ai_reviews__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/reviews/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_ai_reviews__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/chat": {
+      "post": {
+        "summary": "Chat",
+        "description": "A stream of JSON lines: text, tool, look, waiting, permission, error, done.",
+        "operationId": "chat_api_v1_ai_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/chat/{conversation}/results": {
+      "post": {
+        "summary": "Report",
+        "operationId": "report_api_v1_ai_chat__conversation__results_post",
+        "parameters": [
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+              "title": "Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/chat/{conversation}/stop": {
+      "post": {
+        "summary": "Stop",
+        "operationId": "stop_api_v1_ai_chat__conversation__stop_post",
+        "parameters": [
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+              "title": "Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AIKey": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "AIKey"
+      },
+      "AILogEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sent_at": {
+            "type": "string",
+            "title": "Sent At"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "images": {
+            "type": "integer",
+            "title": "Images"
+          },
+          "characters": {
+            "type": "integer",
+            "title": "Characters"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sending",
+              "sent",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sent_at",
+          "purpose",
+          "model",
+          "images",
+          "characters",
+          "tokens",
+          "status"
+        ],
+        "title": "AILogEntry"
+      },
+      "AISettings": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "chat_model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._/-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Model"
+          },
+          "vision_model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._/-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Model"
+          }
+        },
+        "type": "object",
+        "title": "AISettings"
+      },
+      "AIStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "saved",
+                  "environment"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "chat_model": {
+            "type": "string",
+            "title": "Chat Model"
+          },
+          "vision_model": {
+            "type": "string",
+            "title": "Vision Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "active",
+          "key",
+          "chat_model",
+          "vision_model"
+        ],
+        "title": "AIStatus"
+      },
+      "AITest": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "chat_available": {
+            "type": "boolean",
+            "title": "Chat Available"
+          },
+          "vision_available": {
+            "type": "boolean",
+            "title": "Vision Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "chat_available",
+          "vision_available"
+        ],
+        "title": "AITest"
+      },
       "Annotation": {
         "properties": {
           "id": {
@@ -1329,6 +2041,31 @@
           "files"
         ],
         "title": "Body_import_files_api_v1_imports_post"
+      },
+      "ChatRequest": {
+        "properties": {
+          "conversation": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+            "title": "Conversation"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ViewerState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation",
+          "message",
+          "view"
+        ],
+        "title": "ChatRequest"
       },
       "DetectionJob": {
         "properties": {
@@ -1759,6 +2496,11 @@
             "type": "array",
             "title": "Warnings"
           },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
           "note": {
             "type": "string",
             "title": "Note"
@@ -1958,6 +2700,63 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImagePermission": {
+        "properties": {
+          "masks": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "number",
+                  "maximum": 1.0,
+                  "minimum": 0.0
+                }
+              ],
+              "type": "array",
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Masks"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "masks",
+          "approved"
+        ],
+        "title": "ImagePermission"
       },
       "ImportErrorResponse": {
         "properties": {
@@ -2373,6 +3172,27 @@
         ],
         "title": "Organ"
       },
+      "OutgoingRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "images"
+        ],
+        "title": "OutgoingRequest"
+      },
       "ReconstructionGridResponse": {
         "properties": {
           "plane": {
@@ -2484,6 +3304,205 @@
           "slice_spacing"
         ],
         "title": "ReconstructionGridResponse"
+      },
+      "ReviewEstimate": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "images": {
+            "type": "integer",
+            "title": "Images"
+          },
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          },
+          "free_minutes": {
+            "type": "integer",
+            "title": "Free Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests",
+          "images",
+          "tokens",
+          "free_minutes"
+        ],
+        "title": "ReviewEstimate"
+      },
+      "ReviewJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "second-look",
+              "quick",
+              "deep"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "progress",
+          "label",
+          "result",
+          "error"
+        ],
+        "title": "ReviewJob"
+      },
+      "ReviewPreview": {
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/ReviewEstimate"
+          },
+          "permission": {
+            "$ref": "#/components/schemas/ImagePermission"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/OutgoingRequest"
+            },
+            "type": "array",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estimate",
+          "permission",
+          "requests"
+        ],
+        "title": "ReviewPreview"
+      },
+      "ReviewRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "second-look",
+              "quick",
+              "deep"
+            ],
+            "title": "Kind"
+          },
+          "findings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,128}$"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ReviewRequest"
+      },
+      "ReviewResult": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "agrees": {
+            "type": "integer",
+            "title": "Agrees"
+          },
+          "unsure": {
+            "type": "integer",
+            "title": "Unsure"
+          },
+          "disagrees": {
+            "type": "integer",
+            "title": "Disagrees"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "unreadable": {
+            "type": "integer",
+            "title": "Unreadable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests",
+          "agrees",
+          "unsure",
+          "disagrees",
+          "added",
+          "unreadable"
+        ],
+        "title": "ReviewResult"
       },
       "SecondLook": {
         "properties": {
@@ -2670,6 +3689,36 @@
         ],
         "title": "StudyResponse"
       },
+      "ToolReport": {
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Call Id"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Message"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ViewerState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "ok",
+          "message",
+          "view"
+        ],
+        "title": "ToolReport"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -2702,6 +3751,131 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ViewerState": {
+        "properties": {
+          "series_uid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Uid"
+          },
+          "instance_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Id"
+          },
+          "frame": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "stack",
+              "axial",
+              "coronal",
+              "sagittal",
+              "oblique",
+              "volume"
+            ],
+            "title": "Mode",
+            "default": "stack"
+          },
+          "projection": {
+            "type": "string",
+            "enum": [
+              "slice",
+              "mip",
+              "minip",
+              "aip"
+            ],
+            "title": "Projection",
+            "default": "slice"
+          },
+          "slice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice"
+          },
+          "slices": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slices"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "inverted": {
+            "type": "boolean",
+            "title": "Inverted",
+            "default": false
+          },
+          "viewports": {
+            "type": "integer",
+            "enum": [
+              1,
+              4
+            ],
+            "title": "Viewports",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "title": "ViewerState"
       },
       "VolumeGeometryResponse": {
         "properties": {

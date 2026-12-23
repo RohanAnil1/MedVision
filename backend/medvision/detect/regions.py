@@ -149,6 +149,10 @@ def overlaps(a, b, slack=1):
     return inside(a["centre"], b["bounds"]) or inside(b["centre"], a["bounds"])
 
 
+def same(a, b):
+    return a["label"] == b["label"] and overlaps(a, b)
+
+
 def merge(findings):
     """Join findings with the same label from different detectors at the same place."""
     merged = []

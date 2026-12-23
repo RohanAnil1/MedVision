@@ -70,6 +70,8 @@ class Archive:
                   id INTEGER PRIMARY KEY AUTOINCREMENT, sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                   purpose TEXT NOT NULL, model TEXT NOT NULL, series_uid TEXT, images INTEGER NOT NULL,
                   characters INTEGER NOT NULL, tokens INTEGER, status TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS ai_series(
+                  series_uid TEXT PRIMARY KEY, masks TEXT NOT NULL, approved INTEGER NOT NULL);
                 PRAGMA user_version=2;
             """)
         self.storage.mkdir(parents=True, exist_ok=True)

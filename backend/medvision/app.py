@@ -13,6 +13,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from .ai.routes import assistant_routes
+from .ai.service import Assistant
 from .archive import Archive, ImagingError
 from .config import Config
 from .detect.routes import detection_routes
@@ -63,19 +65,21 @@ def safe_relative(name):
     return Path(*path.parts)
 
 
-def create_app(config=None, detection=None):
+def create_app(config=None, detection=None, assistant=None):
     config = config or Config.environment()
     archive, jobs = Archive(config), Jobs()
     volumes = VolumeCache(archive)
     detection = detection(archive, volumes) if detection else Detection(archive, volumes)
+    assistant = assistant(archive, detection) if assistant else Assistant(archive, detection)
     @asynccontextmanager
     async def lifespan(app):
         yield
+        assistant.close()
         detection.close()
         jobs.close()
         volumes.clear()
     app = FastAPI(title="MedVision Local API", version="0.1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
-    app.state.archive, app.state.jobs, app.state.detection = archive, jobs, detection
+    app.state.archive, app.state.jobs, app.state.detection, app.state.assistant = archive, jobs, detection, assistant
     app.add_middleware(CORSMiddleware, allow_origins=[config.origin], allow_methods=["GET", "POST", "PUT", "DELETE"],
                        allow_headers=["Authorization", "Content-Type"], expose_headers=["X-Image-Geometry", "X-Pixel-Shape", "X-Pixel-Dtype"])
 
@@ -107,7 +111,7 @@ def create_app(config=None, detection=None):
 
     @app.get("/health")
     def health():
-        return {"service": "medvision", "version": "0.1.0", "networking_enabled": False}
+        return {"service": "medvision", "version": "0.1.0", "networking_enabled": assistant.active()}
 
     @app.get("/api/v1/studies", response_model=list[StudyResponse])
     def studies(q: str = ""):
@@ -212,7 +216,7 @@ def create_app(config=None, detection=None):
 
     @app.get("/api/v1/settings", response_model=SettingsResponse)
     def settings():
-        return {"storage_path": str(archive.storage), "networking_enabled": False, "max_volume_bytes": config.max_volume_bytes}
+        return {"storage_path": str(archive.storage), "networking_enabled": assistant.active(), "max_volume_bytes": config.max_volume_bytes}
 
     @app.put("/api/v1/settings/storage")
     def storage(body: StorageRequest):
@@ -289,4 +293,5 @@ def create_app(config=None, detection=None):
         return Response(png(window(image, body.center, body.width)), media_type="image/png")
 
     app.include_router(detection_routes(detection, lambda record: save_annotation(record["id"], Annotation(**record)), delete_annotation))
+    app.include_router(assistant_routes(assistant))
     return app

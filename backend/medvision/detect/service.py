@@ -20,6 +20,7 @@ from .registry import BY_ID, candidates
 WORKER = Path(__file__).with_name("worker.py")
 MANIFEST = Path(__file__).with_name("weights.json")
 PREFIX = "@@medvision "
+GROQ = "groq-review"
 
 
 def default_home(data_dir):
@@ -43,6 +44,10 @@ def stop_tree(process):
         except ProcessLookupError:
             pass
     process.wait(timeout=30)
+
+
+def groq_only(finding):
+    return all(s["detector"] == GROQ for s in finding["sources"])
 
 
 class Detection:
@@ -209,6 +214,9 @@ class Detection:
                         item["location"] = regions.locate(anatomy, names, detector.locate, np.ones(shape, bool), low)
                     if outcome["mode"] and outcome["mode"].startswith("cpu, reduced"):
                         item["warnings"].append("Found at reduced resolution because of limited memory.")
+                if detector.confined:
+                    inside = [item for item in items if item["location"]]
+                    dropped, items = dropped + len(items) - len(inside), inside
                 found.extend(items)
                 count = len(items)
             outcomes.append({**outcome, "name": detector.name, "count": count, "ignored": dropped, "note": detector.note})
@@ -219,21 +227,44 @@ class Detection:
     def store(self, series_uid, found, summary, references):
         run_id = uuid.uuid4().hex
         with self.archive.lock, self.archive.connect() as db:
+            previous = [(r["id"], r["status"], json.loads(r["body"])) for r in db.execute("SELECT id,status,body FROM findings WHERE series_uid=?", (series_uid,))]
             # Decisions a person already made survive a repeat run; open suggestions are replaced.
-            db.execute("DELETE FROM findings WHERE series_uid=? AND status='proposed'", (series_uid,))
-            reviewed = [json.loads(r["body"]) for r in db.execute("SELECT body FROM findings WHERE series_uid=?", (series_uid,))]
-            kept = [f for f in found if not any(f["label"] == r["label"] and regions.overlaps(f, r) for r in reviewed)]
+            reviewed = [f for _, status, f in previous if status != "proposed"]
+            kept = [f for f in found if not any(regions.same(f, r) for r in reviewed)]
+            for finding_id, status, item in previous:
+                if status != "proposed":
+                    continue
+                # Groq's own observations stay, unless a dedicated detector now covers the same place.
+                if not groq_only(item) or any(regions.overlaps(item, f) for f in found):
+                    db.execute("DELETE FROM findings WHERE id=?", (finding_id,))
             for item in kept:
-                shapes = {":".join(map(str, references[int(z)])): polygons for z, polygons in item.pop("outlines").items()}
-                image, frame = references[item["key_slice"]]
-                item.update(id=uuid.uuid4().hex, series_uid=series_uid, run_id=run_id, note="", second_look=None,
-                            instance_id=image, frame=frame, slices=len(shapes), units=self.units(image))
-                db.execute("INSERT INTO findings(id,series_uid,status,body,outlines) VALUES(?,?,?,?,?)",
-                           (item["id"], series_uid, "proposed", json.dumps(item), json.dumps(shapes)))
+                item["second_look"] = next((f["second_look"] for _, _, f in previous if f["second_look"] and regions.same(f, item)), None)
+            self.insert(db, series_uid, run_id, kept, references)
             summary.update(id=run_id, found=len(kept), already_reviewed=len(found) - len(kept))
             db.execute("DELETE FROM detection_runs WHERE series_uid=?", (series_uid,))
             db.execute("INSERT INTO detection_runs(id,series_uid,body) VALUES(?,?,?)", (run_id, series_uid, json.dumps(summary)))
         return summary
+
+    def insert(self, db, series_uid, run_id, items, references):
+        for item in items:
+            shapes = {":".join(map(str, references[int(z)])): polygons for z, polygons in item.pop("outlines").items()}
+            image, frame = references[item["key_slice"]]
+            item = {"second_look": None, "description": "", **item, "id": uuid.uuid4().hex, "series_uid": series_uid, "run_id": run_id, "note": "",
+                    "instance_id": image, "frame": frame, "slices": len(shapes), "units": self.units(image)}
+            db.execute("INSERT INTO findings(id,series_uid,status,body,outlines) VALUES(?,?,?,?,?)",
+                       (item["id"], series_uid, "proposed", json.dumps(item), json.dumps(shapes)))
+
+    def add_observations(self, series_uid, items, references, replace):
+        """Store what the general Groq review reported, where no detector or person has covered it yet."""
+        with self.archive.lock, self.archive.connect() as db:
+            rows = [(r["id"], r["status"], json.loads(r["body"])) for r in db.execute("SELECT id,status,body FROM findings WHERE series_uid=?", (series_uid,))]
+            if replace:
+                stale = {i for i, status, f in rows if status == "proposed" and groq_only(f)}
+                db.executemany("DELETE FROM findings WHERE id=?", [(i,) for i in stale])
+                rows = [r for r in rows if r[0] not in stale]
+            new = [item for item in items if not any(regions.overlaps(item, f, slack=2) for _, _, f in rows)]
+            self.insert(db, series_uid, None, new, references)
+        return len(new)
 
     def units(self, image_id):
         return "HU" if self.archive.instance(image_id)["modality"] == "CT" else "intensity"
@@ -243,8 +274,10 @@ class Detection:
         with self.archive.connect() as db:
             run = db.execute("SELECT body,created_at FROM detection_runs WHERE series_uid=?", (series_uid,)).fetchone()
             rows = db.execute("SELECT body,status FROM findings WHERE series_uid=? ORDER BY rowid", (series_uid,)).fetchall()
-        return {"run": {**json.loads(run["body"]), "created_at": run["created_at"]} if run else None,
-                "findings": [{**json.loads(r["body"]), "status": r["status"]} for r in rows]}
+        found = [{**json.loads(r["body"]), "status": r["status"]} for r in rows]
+        # Rank: two detectors agree, then one detector, then observations from Groq alone.
+        found.sort(key=lambda f: (groq_only(f), -len(f["sources"])))
+        return {"run": {**json.loads(run["body"]), "created_at": run["created_at"]} if run else None, "findings": found}
 
     def outlines(self, series_uid):
         with self.archive.connect() as db:

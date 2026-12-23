@@ -101,6 +101,7 @@ class Finding(BaseModel):
     units: str
     measurements: FindingMeasurements
     warnings: list[str]
+    description: str = ""
     note: str
     second_look: SecondLook | None
 

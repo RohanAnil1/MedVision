@@ -284,7 +284,7 @@ class Session:
         rows, columns = image.shape
         side = min(rows, columns)
         top, left = (rows - side) // 2, (columns - side) // 2
-        square = (image[top:top + side, left:left + side] * 2 - 1) * 1024  # The library's expected range.
+        square = ((image[top:top + side, left:left + side] * 2 - 1) * 1024).astype(np.float32)  # The library's expected range.
 
         def classify(device_name):
             device = torch.device("cuda" if device_name == "gpu" else "cpu")

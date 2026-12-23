@@ -202,6 +202,14 @@ def test_version_1_archive_upgrades_and_newer_is_refused(config, phantom):
         Archive(config)
 
 
+def test_organ_findings_outside_their_organ_are_dropped(client, scan, monkeypatch):
+    """Regression: the real liver model marked a lung nodule as a liver lesion."""
+    monkeypatch.setenv("FAKE_DETECTION", "misplaced")
+    outcome = next(d for d in detect(client, scan)["result"]["detectors"] if d["id"] == "liver-lesion")
+    assert (outcome["status"], outcome["count"], outcome["ignored"]) == ("completed", 0, 1)
+    assert {f["label"] for f in client.get(f"/api/v1/series/{scan}/findings").json()["findings"]} == {"Lung nodule"}
+
+
 CHILD_SCRIPT = """
 import multiprocessing, sys
 sys.path.insert(0, {directory!r})

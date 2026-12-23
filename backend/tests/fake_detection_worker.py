@@ -46,6 +46,11 @@ if job["kind"] == "volume":
                 {"low": low[::-1].tolist(), "high": high[::-1].tolist(), "score": 0.9, "label": "Lung nodule"},
                 {"low": [0, 0, 0], "high": [2, 2, 1], "score": 0.2, "label": "Lung nodule"},
                 {"low": [0, 0, 0], "high": [2, 2, 1], "score": 0.05, "label": "Lung nodule"}]}
+        elif detector["id"] == "liver-lesion" and behaviour == "misplaced":
+            mask = np.zeros(volume.shape, np.uint8)
+            mask[tuple(bright.T)] = 1
+            np.savez_compressed(directory / "liver-lesion.npz", mask=mask)
+            outcome["output"] = {"kind": "mask", "file": "liver-lesion.npz", "names": {"1": "Liver lesion"}}
         elif detector["id"] == "effusion":
             outcome.update(status="failed", reason="Not enough memory.")
         else:
