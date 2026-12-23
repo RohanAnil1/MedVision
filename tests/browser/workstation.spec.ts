@@ -155,7 +155,7 @@ test('real DICOM stack, MPR, volume and restart stay on loopback', async ({page,
   await expect(page.locator('.measurement-item')).toContainText('length')
   await page.getByRole('button',{name:'Saved measurements',exact:true}).click()
   for (const description of ['RLE phantom','JPEG-LS phantom','JPEG2000 phantom']) {
-    await page.getByRole('button',{name:`CT ${description} 1 frames`}).click()
+    await page.getByRole('button',{name:`CT ${description} 1 frame`}).click()
     await expect(page.getByText('Loading local image data…')).toBeHidden({timeout:30000})
     await expect(page.locator('.viewport-message.error')).toHaveCount(0)
     await expect.poll(() => visibleImagePixels(page)).toBeGreaterThan(1000)

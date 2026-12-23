@@ -33,3 +33,49 @@ This record does not certify clinical use, compressed syntax coverage, all offli
 - Unavailable pointer tools are disabled in CPU reconstruction views; window fields and reconstruction controls remain available. Volume Pan/Zoom selections now bind their actual gestures instead of always rotating.
 - A regression test caught vtk.js 36.4.1's fixed six-slot clipping shader: a seventh plane produced an incorrect full image. The viewer now uses vtk.js's supported shader-replacement API to expand the three clipping uniform arrays to seven slots. The final retained-side assertion waits for rendered frames and verifies that six crop faces plus the oblique clipping plane still remove the intended side. This workaround is tied to the pinned vtk.js release and must be revalidated on upgrades.
 - Rebuilt packaged EXE smoke passes on Intel and NVIDIA RTX 5060 D3D11, including the native storage bridge and a retained-side pixel-centroid check with all six crop bounds plus the clipping plane enabled. Development runtimes are excluded from the app's PATH in these runs. Updated installer hashes are recorded in windows-build.json.
+
+## Version 0.2: detection, Groq features and redesign
+
+Date: 2026-12-24. Host: Windows 11 x86-64, NVIDIA GeForce RTX 5060 Laptop GPU (8 GB), 15 GB RAM. Backend: Python 3.10.11. Detection pack: Python 3.12, PyTorch 2.14.1 with CUDA 13.0.
+
+### Detectors
+
+Each detector was loaded and run on this host with its real weights. Input was synthetic, so this shows that they work here, **not how accurate they are**.
+
+| Detector | Input | Time | Peak GPU memory |
+|---|---|---|---|
+| Organ map (runs first) | 130-slice synthetic chest CT | about 40 s | included below |
+| Lung nodules, segmentation | same | 34 to 41 s | 3146 MB |
+| Lung nodules, second model | same | 9 to 13 s | 1801 MB |
+| Pleural and pericardial effusion | same | 29 to 35 s | 1281 MB |
+| Liver lesions | same | 40 to 45 s | 2016 MB |
+| Bleeding in the brain | load test | 47 s | 1688 MB |
+| Kidney cysts | load test | 25 s | 1370 MB |
+| Liver lesions, MR | load test | 19 s | 1379 MB |
+| Chest X-ray | load test | a few seconds | 228 MB |
+
+- Both nodule models: 71 to 95 s in total including the organ map. All six chest and abdomen detectors: 170 s.
+- The demo CT contains four artificial nodules of 20, 14, 10 and 8 mm. Both models found all four, measured as 21.3, 15.2, 11.0 and 7.9 mm, with no false nodule. `scripts/detect-eval.py` reports this as 4 of 4 with a 95% interval of 51% to 100%.
+- On the same scan the effusion detector marked three regions and the liver detector one that are not there. The phantom is not a realistic body, so this says little about patients, but it shows that false alarms happen.
+- The second nodule model and the chest X-ray model were also run on the processor. The X-ray scores were identical. The nodule model found the same four nodules and one duplicate with a low score.
+- **Accuracy on patients has not been measured.** It needs labelled scans that the models were not trained on. LIDC-IDRI and LUNA16 are unsuitable, because both nodule models were trained on them.
+
+### Automated checks
+
+- Backend: import, geometry, region measurement on analytic phantoms (size, volume, slice, position, rotated acquisitions), storage, ranking, upgrade of a 0.1 archive, out of memory, cancellation, missing weights, invalid output, a crashing worker, and a worker that ends with the application.
+- Privacy, against a stand-in for Groq that records every byte: no request while Groq is off; no name, record number, date, identifier or key in any request; no picture without approval; the preview equals what is sent; covered areas are black in the outgoing picture. Removing the text scrubber, the covers or the approval check makes these tests fail.
+- Browser: detect, jump, accept, reload and undo; the outgoing preview; copilot actions and refusals; command palette and keyboard. The outline is compared with the image pixels after rotation and flipping, in GPU and CPU mode. The earlier workflow test still passes. No request leaves this computer.
+- Desktop: the development and the packaged application pass the smoke test, including access to the credential store and the detection panel. The packaged run has no development tools on its PATH.
+- Appearance was checked at 1500 by 960 and at the minimum window size of 1000 by 650 with real detection results.
+
+### Found and fixed
+
+- "Rotate 90°" had no effect in 0.1. Cornerstone ignores a rotation passed to `setCamera`.
+- Outlines were half a pixel off in CPU mode, because that renderer counts from the corner of a pixel.
+- The copilot first used an open response stream. Kaspersky on this host holds back an HTTP response until it is complete, even on the loopback address, so the copilot and the viewer waited for each other. It now uses short complete responses.
+
+### Not verified
+
+- The real Groq service. A connection without a key reaches it and is refused as expected; no request with a key has been made.
+- Detection on macOS, on AMD or Intel graphics, or on graphics cards with less than 8 GB.
+- The Windows installer on a clean machine.

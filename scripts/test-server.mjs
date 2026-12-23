@@ -10,7 +10,7 @@ const python = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/
 execFileSync(python, [path.join(root, 'scripts/prepare-browser-tests.py'), temporary], {stdio: 'inherit'})
 const token = 'test-session-' + 'a'.repeat(48)
 const server = await serveFrontend(path.join(root, 'dist'), token, 'browser-test-bootstrap')
-const backend = spawn(python, [path.join(root, 'backend/run_backend.py')], {env: {...process.env, MEDVISION_TOKEN: token, MEDVISION_DATA_DIR: path.join(temporary, 'data')}, stdio: 'inherit', windowsHide: true})
+const backend = spawn(python, [path.join(root, 'scripts/test-backend.py')], {env: {...process.env, MEDVISION_TOKEN: token, MEDVISION_DATA_DIR: path.join(temporary, 'data')}, stdio: 'inherit', windowsHide: true})
 backend.on('exit', () => server.close())
 let ready = false
 for (let i=0;i<100;i++) {

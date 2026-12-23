@@ -34,7 +34,7 @@ else {
         await new Promise(r => setTimeout(r, 100))
       }
       if (!ready) throw new Error('Backend startup failed or port 8000 is occupied.')
-      mainWindow = new BrowserWindow({ show: process.env.MEDVISION_HEADLESS_TEST !== '1', width: 1500, height: 960, minWidth: 1000, minHeight: 650, backgroundColor: '#090e16', title: 'MedVision', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+      mainWindow = new BrowserWindow({ show: process.env.MEDVISION_HEADLESS_TEST !== '1', width: 1500, height: 960, minWidth: 1000, minHeight: 650, backgroundColor: '#141416', title: 'MedVision', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
       const validSender = event => event.sender === mainWindow.webContents && event.senderFrame?.url === 'http://127.0.0.1:3000/'
       ipcMain.handle('medvision:session', event => { if (!validSender(event)) throw new Error('Invalid sender'); return token })
       ipcMain.handle('medvision:choose-storage',async event=>{

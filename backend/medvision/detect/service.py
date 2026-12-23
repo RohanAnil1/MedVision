@@ -85,6 +85,8 @@ class Detection:
         reason = None
         if not self.installed():
             reason = "The detection pack is not installed. Run scripts/setup-detection.py to add it."
+            if getattr(sys, "frozen", False):
+                reason = f'The detection pack is not installed. To add it, get the MedVision source and run: python scripts/setup-detection.py --home "{self.home}"'
         suited = candidates(modality, kind)
         if not reason and not suited:
             reason = f"There is no detector for {modality} {'images' if kind == 'image' else 'volumes'}."
