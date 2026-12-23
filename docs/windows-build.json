@@ -1,31 +1,31 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "platform": "Windows x64",
   "signed": false,
   "artifacts": [
     {
-      "file": "release/MedVision Setup 0.1.0.exe",
-      "size_bytes": 215864480,
-      "sha256": "3f84983c4cdf62a5cc1d91e64c95bcae2bd3993549257089716693a8b8e1e8a4",
-      "built_at": "2026-10-13T12:22:49.138Z"
+      "file": "release/MedVision Setup 0.2.0.exe",
+      "size_bytes": 216877654,
+      "sha256": "af8dac94792494e59df8aef42dda982edf7fa8d4973fd95d30f0816ee7f6ec97",
+      "built_at": "2026-12-23T22:43:17.366Z"
     },
     {
       "file": "release/win-unpacked/MedVision.exe",
       "size_bytes": 246302208,
-      "sha256": "28a37424d1b1871b4840781ac101b18bd503abaebac1bf9b9fcc427e9afdb79c",
-      "built_at": "2026-10-13T12:22:13.796Z"
+      "sha256": "b4b75763a71f929ffbc79abc173eaa5e44192ce44703d675990a8d2c65a6f952",
+      "built_at": "2026-12-23T22:42:18.191Z"
     },
     {
       "file": "release/win-unpacked/resources/app.asar",
-      "size_bytes": 87599706,
-      "sha256": "2e2532466c09c793d1e5deef93485fa126a1078d20ecd697402b2f478cbab556",
-      "built_at": "2026-10-13T12:22:13.405Z"
+      "size_bytes": 87848635,
+      "sha256": "7de019cab53df556cf70820fa049c6a7ac823a3a85e24b592ce351d24d4750d8",
+      "built_at": "2026-12-23T22:42:17.767Z"
     },
     {
       "file": "release/win-unpacked/resources/backend/medvision-backend/medvision-backend.exe",
-      "size_bytes": 11781714,
-      "sha256": "088c8e25fbb1d1b0aab506f93dfc9c8c6514ebba5f42b4a177f7f89cc48aeb84",
-      "built_at": "2026-10-13T12:21:20.020Z"
+      "size_bytes": 12337700,
+      "sha256": "cf10f18277198db6db5cd7195e63fea00d7b2b233d59fbb11006e0f54870777b",
+      "built_at": "2026-12-23T22:41:25.362Z"
     }
   ],
   "qualification": "Packaged EXE smoke tested with development runtimes removed from PATH; clean-machine installer and physical GPU matrix remain pending."
