@@ -7,6 +7,7 @@ a finding: those stay with the person.
 import json
 import queue
 import threading
+import time
 
 from ..archive import ImagingError
 from ..detect.service import groq_only
@@ -15,6 +16,7 @@ from .privacy import jpeg
 
 STEPS, TURNS, CONVERSATIONS = 8, 6, 20
 VIEWER_TIMEOUT = 60  # Seconds. Building a 3D view of a large scan takes a while.
+POLL, ABANDONED = 10, 90  # Seconds. The interface does not collect while it carries out an action.
 PROMPT = """You are the assistant inside MedVision, a DICOM viewer for research and teaching. It is not a medical device.
 You can see the viewer's state and use tools to operate it. Use a tool whenever the person asks to see, change or find something; never claim an action unless its result says ok.
 Findings come from detection models and the review panel. Always quote sizes, volumes and HU values from get_findings; never estimate them yourself.
@@ -51,9 +53,22 @@ LOCAL_TOOLS = [
 VIEWER = {t["function"]["name"] for t in VIEWER_TOOLS}
 
 
+class Cancel(threading.Event):
+    """Set by Stop, and by itself once nobody has collected the answer for a while, for example because the window was closed."""
+    def __init__(self):
+        super().__init__()
+        self.seen()
+
+    def seen(self):
+        self.last = time.monotonic()
+
+    def is_set(self):
+        return super().is_set() or time.monotonic() - self.last > ABANDONED
+
+
 class Conversation:
     def __init__(self):
-        self.messages, self.cancel, self.busy = [], threading.Event(), threading.Lock()
+        self.messages, self.events, self.cancel, self.busy = [], queue.Queue(), Cancel(), threading.Lock()
         self.results = {}  # Tool calls waiting for the viewer.
 
     def history(self):
@@ -77,7 +92,9 @@ class Copilot:
 
     def report(self, conversation_id, call_id, result):
         """The viewer says what an action really did."""
-        waiting = self.conversation(conversation_id).results.get(call_id)
+        conversation = self.conversation(conversation_id)
+        conversation.cancel.seen()
+        waiting = conversation.results.get(call_id)
         if waiting is None:
             raise KeyError(call_id)
         waiting.put(result)
@@ -91,35 +108,39 @@ class Copilot:
                 conversation.cancel.set()
 
     # --- One question and everything it leads to -------------------------------------------
-    def ask(self, conversation_id, message, view):
-        """Yields events for the interface: text, tool, look, waiting, error, done."""
-        try:
-            state = self.state(view)
-        except KeyError:
-            yield {"type": "error", "message": "That series is no longer in the archive."}
-            return
+    def start(self, conversation_id, message, view):
+        """Begin answering. `collect` returns the events: text, tool, look, waiting, permission, error and, always last, done."""
+        state = self.state(view)  # Also refuses a series that is not in the archive.
         conversation = self.conversation(conversation_id, create=True)
         if not conversation.busy.acquire(blocking=False):
-            yield {"type": "error", "message": "The copilot is still answering."}
-            return
-        cancel = conversation.cancel = threading.Event()
-        events, start, finished = queue.Queue(), len(conversation.messages), False
-        conversation.messages.append({"role": "user", "content": f"{message}\n\n[Viewer: {json.dumps(state)}]"})
-        worker = threading.Thread(target=self.work, args=(conversation, cancel, view, events), daemon=True)
-        worker.start()
-        try:
-            while (event := events.get()) is not None:
-                finished = event["type"] == "done"
-                yield event
-        finally:
-            cancel.set()  # Also reached when the interface goes away.
-            worker.join(timeout=5)
-            if not finished:
-                # Leave no half-finished exchange behind: the next request would be refused.
-                del conversation.messages[start:]
-            conversation.busy.release()
+            raise ImagingError("The copilot is still answering.")
+        conversation.cancel, conversation.events = Cancel(), queue.Queue()
+        question = {"role": "user", "content": f"{message}\n\n[Viewer: {json.dumps(state)}]"}
+        threading.Thread(target=self.work, args=(conversation, question, view), daemon=True).start()
 
-    def work(self, conversation, cancel, view, events):
+    def collect(self, conversation_id):
+        """What happened since the last call, after waiting a moment for news.
+
+        An open stream would be simpler, but antivirus web scanners can hold a response back until it
+        is complete, and the viewer must hear about an action while the answer is still being made.
+        """
+        conversation = self.conversation(conversation_id)
+        conversation.cancel.seen()
+        try:
+            found = [conversation.events.get(timeout=POLL)]
+        except queue.Empty:
+            return []
+        if found[0]["type"] == "text":
+            time.sleep(0.05)  # Words arrive one by one; send a few together.
+        while True:
+            try:
+                found.append(conversation.events.get_nowait())
+            except queue.Empty:
+                return found
+
+    def work(self, conversation, question, view):
+        cancel, events, start, answered = conversation.cancel, conversation.events, len(conversation.messages), False
+        conversation.messages.append(question)
         try:
             for step in range(STEPS):
                 last = step == STEPS - 1
@@ -128,13 +149,12 @@ class Copilot:
                                          waiting=lambda s: events.put({"type": "waiting", "seconds": s}), on_text=lambda t: events.put({"type": "text", "text": t}))
                 if not reply["tool_calls"]:
                     conversation.messages.append({"role": "assistant", "content": reply["text"]})
-                    events.put({"type": "done"})
-                    return
+                    break
                 conversation.messages.append({"role": "assistant", "content": reply["text"] or None, "tool_calls": reply["tool_calls"]})
                 for call in reply["tool_calls"]:
                     result = self.perform(conversation, cancel, call, view, events)
                     conversation.messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
-            events.put({"type": "done"})
+            answered = True
         except Cancelled:
             events.put({"type": "error", "message": "Stopped."})
         except AIError as exc:
@@ -142,7 +162,11 @@ class Copilot:
         except Exception:
             events.put({"type": "error", "message": "The copilot ran into a problem on this computer."})
         finally:
-            events.put(None)
+            if not answered:
+                # Leave no half-finished exchange behind: the next request would be refused.
+                del conversation.messages[start:]
+            conversation.busy.release()
+            events.put({"type": "done"})
 
     def perform(self, conversation, cancel, call, view, events):
         name = call["function"]["name"]

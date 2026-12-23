@@ -3,6 +3,7 @@ import { FileDown, Trash2 } from 'lucide-react'
 import { json, request } from '../lib/api'
 import { notifyMeasurements, type SavedAnnotation } from '../lib/annotations'
 import { tools } from '../lib/cornerstone'
+import { useFindings } from '../lib/findings'
 import { Button } from './ui/button'
 
 export function Measurements({seriesUID, onError}: {seriesUID:string;onError:(text:string)=>void}) {
@@ -15,7 +16,7 @@ export function Measurements({seriesUID, onError}: {seriesUID:string;onError:(te
     return()=>{disposed=true;window.removeEventListener('medvision:measurements',refresh)}
   },[seriesUID])
   async function remove(id:string) {
-    try {await json(`/annotations/${id}`,{method:'DELETE'});tools.annotation.state.removeAnnotation(id);notifyMeasurements()} catch(error){onError(String(error))}
+    try {await json(`/annotations/${id}`,{method:'DELETE'});tools.annotation.state.removeAnnotation(id);notifyMeasurements();void useFindings.getState().load(seriesUID) /* Deleting an accepted finding's measurement reopens it. */} catch(error){onError(String(error))}
   }
   async function exportFile(format:'csv'|'json'|'pdf') {
     try {
@@ -26,9 +27,8 @@ export function Measurements({seriesUID, onError}: {seriesUID:string;onError:(te
       else {const url=URL.createObjectURL(new Blob([bytes],{type:response.headers.get('Content-Type')!}));const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
     } catch(error){onError(String(error))}
   }
-  return <aside className="measurement-panel"><div className="section-heading">SAVED MEASUREMENTS <span>{items.length}</span></div><p className="px-4 text-xs text-slate-500 mb-3">Draw on a 2D stack. Saved values use the referenced image calibration.</p>
-    <div className="flex gap-1 px-3 mb-3">{(['csv','json','pdf'] as const).map(format=><Button key={format} onClick={()=>void exportFile(format)}><FileDown size={13}/>{format.toUpperCase()}</Button>)}</div>
-    {items.map(item=><div className="measurement-item" key={item.id}><div className="flex items-center justify-between"><strong>{item.tool} · frame {item.frame+1}</strong><Button variant="ghost" size="icon" title="Delete measurement" onClick={()=>void remove(item.id)}><Trash2 size={13}/></Button></div>{Object.entries(item.result).filter(([key])=>['length','angle','area','mean','std','min','max'].includes(key)).map(([key,value])=><div key={key}><span>{key}</span><span>{typeof value==='number'?value.toFixed(2):value} {key==='length'?item.units:key==='angle'?'°':key==='area'?`${item.units}²`:''}</span></div>)}</div>)}
-    {!items.length&&<p className="p-4 text-xs text-slate-500">No saved measurements in this series.</p>}
-  </aside>
+  return <div className="measurement-panel"><p className="panel-note">{items.length?`${items.length} saved in this series.`:'No saved measurements in this series. Draw on a 2D stack, or accept a finding.'} Values use the calibration of the referenced image.</p>
+    <div className="export-row"><span>Export</span>{(['csv','json','pdf'] as const).map(format=><Button size="small" key={format} onClick={()=>void exportFile(format)}><FileDown size={14}/>{format.toUpperCase()}</Button>)}</div>
+    {items.map(item=><div className="measurement-item" key={item.id}><div className="measurement-head"><strong>{item.text?.startsWith('AI-assisted')?<span className="assisted">{item.text}</span>:item.tool}<small>frame {item.frame+1}</small></strong><Button variant="ghost" size="icon" title="Delete measurement" aria-label="Delete measurement" onClick={()=>void remove(item.id)}><Trash2 size={15}/></Button></div>{Object.entries(item.result).filter(([key])=>['length','angle','area','mean','std','min','max','volume_ml'].includes(key)).map(([key,value])=><div key={key}><span>{key==='volume_ml'?'volume':key}</span><span>{typeof value==='number'?value.toFixed(2):value} {key==='length'?item.units:key==='angle'?'°':key==='area'?`${item.units}²`:key==='volume_ml'?'ml':''}</span></div>)}</div>)}
+  </div>
 }

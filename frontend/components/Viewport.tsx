@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { core, tools, initializeImaging, imageId, toolClasses } from '../lib/cornerstone'
 import { json, request, type Instance, type Series } from '../lib/api'
 import { useViewer, type Mode } from '../lib/store'
+import { MODES, registerViewport } from '../lib/commands'
 import { Button } from './ui/button'
+import { FindingOverlay } from './FindingOverlay'
+import { SliceMarks } from './SliceMarks'
 import { RotateCcw, RotateCw, FlipHorizontal, FlipVertical, Download, Play, Pause } from 'lucide-react'
 import vtkColorTransferFunction from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction'
 import vtkPiecewiseFunction from '@kitware/vtk.js/Common/DataModel/PiecewiseFunction'
@@ -12,10 +15,10 @@ import {defaultVolumeStyle,clippingPlanes,scalarRange,transferNodes} from '../li
 import vtkPlane from '@kitware/vtk.js/Common/DataModel/Plane'
 import type {vtkVolume} from '@kitware/vtk.js/Rendering/Core/Volume'
 
-interface Props { series: Series; mode: Mode; active: boolean; onActive: () => void; onMetadata: (id: string) => void }
+interface Props { slot: number; series: Series; mode: Mode; active: boolean; onActive: () => void; onMetadata: (id: string) => void }
 interface Geometry { dimensions: [number, number, number]; spacing: [number, number, number]; origin: [number, number, number]; direction: core.Types.Mat3; frame_of_reference_uid: string }
 
-export function Viewport({series, mode, active, onActive, onMetadata}: Props) {
+export function Viewport({slot, series, mode, active, onActive, onMetadata}: Props) {
   const element = useRef<HTMLDivElement>(null)
   const engine = useRef<core.RenderingEngine>()
   const groupId = useRef(`tools-${crypto.randomUUID()}`)
@@ -29,7 +32,6 @@ export function Viewport({series, mode, active, onActive, onMetadata}: Props) {
   const [version, setVersion] = useState(0)
   const {tool, center, width, invert, cpu, projection} = useViewer()
   const volumeId = useRef('')
-  const cameraRotation = useRef(0)
   const volumeGeometry=useRef<Geometry>()
   const volumeActor=useRef<vtkVolume>()
   const [volumeStyle,setVolumeStyle]=useState(()=>defaultVolumeStyle(series.modality))
@@ -204,6 +206,20 @@ export function Viewport({series, mode, active, onActive, onMetadata}: Props) {
       setIndex(target); getViewport()?.render()
     } catch (error) { setError(String(error)); setPlaying(false) }
   }
+  const latest = useRef({navigate, index})
+  latest.current = {navigate, index}
+  useEffect(() => {
+    if (loading || error) return
+    const position = new Map(frames.current.map((item, i) => [`${item.instance.id}:${item.frame}`, i]))
+    return registerViewport(slot, {
+      seriesUID: series.series_uid, mode, count, index: () => latest.current.index, goTo: n => latest.current.navigate(n),
+      ...(mode === 'stack' && {
+        image: (n: number) => { const item = frames.current[n]; return item && {instanceId: item.instance.id, frame: item.frame} },
+        indexOf: (id: string, frame: number) => position.get(`${id}:${frame}`) ?? -1,
+        toggleCine: () => setPlaying(value => !value),
+      }),
+    })
+  }, [slot, series.series_uid, mode, count, loading, error])
   useEffect(() => {
     if (!playing || mode !== 'stack') return
     const interval = setInterval(() => { const viewport = getViewport() as core.StackViewport; if (viewport) void navigate((viewport.getCurrentImageIdIndex() + 1) % count) }, 100)
@@ -220,27 +236,35 @@ export function Viewport({series, mode, active, onActive, onMetadata}: Props) {
   function transform(kind: string) {
     const viewport = getViewport()
     if (!viewport) return
-    if (kind === 'rotate') { cameraRotation.current += 90; viewport.setCamera({rotation: cameraRotation.current}) }
+    // setCamera ignores a rotation without saying so; the view presentation applies it.
+    if (kind === 'rotate') viewport.setViewPresentation({rotation: (Math.round(viewport.getRotation() / 90) + 1) % 4 * 90})
     if (kind === 'horizontal') viewport.setCamera({flipHorizontal: !viewport.getCamera().flipHorizontal})
     if (kind === 'vertical') viewport.setCamera({flipVertical: !viewport.getCamera().flipVertical})
-    if (kind === 'reset') { viewport.resetCamera(); cameraRotation.current = 0 }
+    if (kind === 'reset') { viewport.setViewPresentation({rotation: 0, flipHorizontal: false, flipVertical: false}); viewport.resetCamera() }
     viewport.render()
   }
+  const shown = frames.current[index]
+  const controls = [
+    {label: 'Rotate 90°', icon: RotateCw, run: () => transform('rotate')}, {label: 'Flip horizontal', icon: FlipHorizontal, run: () => transform('horizontal')},
+    {label: 'Flip vertical', icon: FlipVertical, run: () => transform('vertical')}, {label: 'Reset view', icon: RotateCcw, run: () => transform('reset')},
+    {label: 'Export PNG', icon: Download, run: () => void exportImage()},
+  ]
   return <section className={`viewport ${active ? 'active' : ''}`} onPointerDown={onActive}>
-    <div className="viewport-label"><span>{series.modality} · {mode.toUpperCase()}</span><span>{series.description || 'Unnamed series'}</span></div>
     <div className="render-surface" ref={element} onContextMenu={e => e.preventDefault()}/>
+    {mode === 'stack' && !loading && !error && shown && <FindingOverlay element={element} viewport={() => getViewport() as core.StackViewport | undefined} imageKey={`${shown.instance.id}:${shown.frame}`} seriesUID={series.series_uid}/>}
+    <div className="viewport-label"><span>{series.modality}, {MODES.find(item => item.id === mode)?.label}</span><span>{series.description || 'Unnamed series'}</span></div>
     {loading && <div className="viewport-message">Loading local image data…</div>}
     {error && <div className="viewport-message error" role="alert">{error}</div>}
     {mode==='volume'&&!loading&&!error&&<VolumeControls style={volumeStyle} range={range} onChange={setVolumeStyle} onReset={()=>setVolumeStyle(defaultVolumeStyle(series.modality))}/>}
     <div className="viewport-controls">
-      <span className="text-xs text-slate-400">{count ? `${index + 1} / ${count}` : '—'}</span>
-      {mode !== 'volume' && <input aria-label="Slice" type="range" min={0} max={Math.max(0, count - 1)} value={index} disabled={mode!=='stack'&&projection!=='slice'} onChange={e => void navigate(Number(e.target.value))}/>}
-      {mode === 'stack' && <Button size="icon" variant="ghost" title="Cine (10 fps)" onClick={() => setPlaying(!playing)} disabled={loading}>{playing ? <Pause size={15}/> : <Play size={15}/>}</Button>}
-      <Button size="icon" variant="ghost" title="Rotate 90°" onClick={() => transform('rotate')}><RotateCw size={15}/></Button>
-      <Button size="icon" variant="ghost" title="Flip horizontal" onClick={() => transform('horizontal')}><FlipHorizontal size={15}/></Button>
-      <Button size="icon" variant="ghost" title="Flip vertical" onClick={() => transform('vertical')}><FlipVertical size={15}/></Button>
-      <Button size="icon" variant="ghost" title="Reset view" onClick={() => transform('reset')}><RotateCcw size={15}/></Button>
-      <Button size="icon" variant="ghost" title="Export PNG" onClick={() => void exportImage()}><Download size={15}/></Button>
+      {mode !== 'volume' && <span className="slice-count">{count ? `${index + 1} / ${count}` : ''}</span>}
+      {mode !== 'volume' && <div className="slice-track">
+        {mode === 'stack' && !loading && <SliceMarks frames={frames.current.map(item => `${item.instance.id}:${item.frame}`)} seriesUID={series.series_uid}/>}
+        <input aria-label="Slice" type="range" min={0} max={Math.max(0, count - 1)} value={index} disabled={mode!=='stack'&&projection!=='slice'} onChange={e => void navigate(Number(e.target.value))}/>
+      </div>}
+      {mode === 'volume' && <span className="flex-1"/>}
+      {mode === 'stack' && <Button size="icon" variant="ghost" aria-label={playing ? 'Pause cine' : 'Play cine'} title="Cine, 10 frames per second (Space)" onClick={() => setPlaying(!playing)} disabled={loading}>{playing ? <Pause size={16}/> : <Play size={16}/>}</Button>}
+      {controls.map(item => <Button key={item.label} size="icon" variant="ghost" title={item.label} aria-label={item.label} disabled={loading || !!error} onClick={item.run}><item.icon size={16}/></Button>)}
     </div>
   </section>
 }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MedVision Local API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/health": {
@@ -1628,7 +1628,6 @@
     "/api/v1/ai/chat": {
       "post": {
         "summary": "Chat",
-        "description": "A stream of JSON lines: text, tool, look, waiting, permission, error, done.",
         "operationId": "chat_api_v1_ai_chat_post",
         "requestBody": {
           "content": {
@@ -1641,11 +1640,51 @@
           "required": true
         },
         "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/chat/{conversation}/events": {
+      "get": {
+        "summary": "Events",
+        "description": "Events since the last call. Ask again until `done` arrives.",
+        "operationId": "events_api_v1_ai_chat__conversation__events_get",
+        "parameters": [
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+              "title": "Conversation"
+            }
+          }
+        ],
+        "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatEvent"
+                  },
+                  "title": "Response Events Api V1 Ai Chat  Conversation  Events Get"
+                }
               }
             }
           },
@@ -2041,6 +2080,95 @@
           "files"
         ],
         "title": "Body_import_files_api_v1_imports_post"
+      },
+      "ChatEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "tool",
+              "look",
+              "waiting",
+              "permission",
+              "error",
+              "done"
+            ],
+            "title": "Type"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "arguments": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arguments"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "ChatEvent"
       },
       "ChatRequest": {
         "properties": {

@@ -121,10 +121,20 @@ def view(client, series, **changes):
     return {"series_uid": series, "instance_id": image, "frame": 0, "mode": "stack", "slice": 3, "slices": 5, "level": 40, "width": 400, **changes}
 
 
+def talk(client, series, message, conversation="c1", **state):
+    response = client.post("/api/v1/ai/chat", json={"conversation": conversation, "message": message, "view": view(client, series, **state)})
+    assert response.status_code == 204, response.text
+    while True:
+        for event in client.get(f"/api/v1/ai/chat/{conversation}/events").json():
+            yield event
+            if event["type"] == "done":
+                return
+
+
 def ask(client, series, message, answer=None, conversation="c1", **state):
     """Run one exchange the way the interface does, answering viewer actions with `answer`."""
-    events, seen = client.assistant.copilot.ask(conversation, message, view(client, series, **state)), []
-    for event in events:
+    seen = []
+    for event in talk(client, series, message, conversation, **state):
         seen.append(event)
         if event["type"] == "tool":
             body = {"call_id": event["id"], "ok": True, "message": "Done.", "view": view(client, series, **state), **((answer or (lambda e: {}))(event))}
@@ -368,19 +378,33 @@ def test_copilot_stops_and_recovers(client, ready, groq):
     events = ask(client, ready, "loop forever")
     assert len([e for e in events if e["type"] == "look"]) <= 8 and "tools" not in json.loads(groq.bodies[-1])
     groq.script = None
-    stream, seen = client.assistant.copilot.ask("c2", "use the lung window", view(client, ready)), []
-    for event in stream:
+    seen = []
+    for event in talk(client, ready, "use the lung window", "c2"):
         seen.append(event)
         if event["type"] == "tool":  # The person presses Stop while the viewer is busy.
             assert client.post("/api/v1/ai/chat/c2/stop").status_code == 204
-    assert seen[-1] == {"type": "error", "message": "Stopped."}
+    assert seen[-2:] == [{"type": "error", "message": "Stopped."}, {"type": "done"}]
     assert ask(client, ready, "hello", conversation="c2")[-1]["type"] == "done"
     messages = json.loads(groq.bodies[-1])["messages"]
     assert [m["role"] for m in messages] == ["system", "user"]  # The interrupted exchange left nothing behind.
 
 
-def test_copilot_over_http_streams_lines(client, ready, groq):
-    with client.stream("POST", "/api/v1/ai/chat", json={"conversation": "web", "message": "hello", "view": view(client, ready)}) as response:
-        events = [json.loads(line) for line in response.iter_lines()]
-    assert "".join(e.get("text", "") for e in events).strip() == "Hello from the test server." and events[-1]["type"] == "done"
+def test_copilot_answers_never_depend_on_a_half_finished_response(client, ready, groq):
+    """Regression: a virus scanner that held back the open stream left the copilot and the viewer waiting for each other."""
+    client.post("/api/v1/ai/chat", json={"conversation": "web", "message": "use the lung window", "view": view(client, ready)})
+    seen = []
+    while not any(e["type"] == "tool" for e in seen):
+        response = client.get("/api/v1/ai/chat/web/events")
+        assert "content-length" in response.headers  # Complete, although the answer is not.
+        seen += response.json()
+    busy = client.post("/api/v1/ai/chat", json={"conversation": "web", "message": "hello", "view": view(client, ready)})
+    assert busy.status_code == 422 and "still answering" in busy.json()["detail"]
     assert client.post("/api/v1/ai/chat/web/results", json={"call_id": "nope", "ok": True, "message": "", "view": {}}).status_code == 404
+    assert client.get("/api/v1/ai/chat/unknown/events").status_code == 404
+
+
+def test_copilot_gives_up_when_nobody_collects_the_answer(client, ready, groq, monkeypatch):
+    monkeypatch.setattr("medvision.ai.copilot.ABANDONED", 0.3)
+    client.post("/api/v1/ai/chat", json={"conversation": "gone", "message": "use the lung window", "view": view(client, ready)})
+    conversation = client.assistant.copilot.conversation("gone")
+    assert conversation.busy.acquire(timeout=5) and conversation.messages == []

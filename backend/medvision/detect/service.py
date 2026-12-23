@@ -275,8 +275,9 @@ class Detection:
             run = db.execute("SELECT body,created_at FROM detection_runs WHERE series_uid=?", (series_uid,)).fetchone()
             rows = db.execute("SELECT body,status FROM findings WHERE series_uid=? ORDER BY rowid", (series_uid,)).fetchall()
         found = [{**json.loads(r["body"]), "status": r["status"]} for r in rows]
-        # Rank: two detectors agree, then one detector, then observations from Groq alone.
-        found.sort(key=lambda f: (groq_only(f), -len(f["sources"])))
+        # Rank: two detectors agree, then one detector, then observations from Groq alone. Largest first within each.
+        found.sort(key=lambda f: (groq_only(f), -len(f["sources"]), -(f["measurements"].get("longest_mm") or 0),
+                                  -max((s["score"] or 0) for s in f["sources"])))
         return {"run": {**json.loads(run["body"]), "created_at": run["created_at"]} if run else None, "findings": found}
 
     def outlines(self, series_uid):

@@ -210,6 +210,25 @@ def test_organ_findings_outside_their_organ_are_dropped(client, scan, monkeypatc
     assert {f["label"] for f in client.get(f"/api/v1/series/{scan}/findings").json()["findings"]} == {"Lung nodule"}
 
 
+def test_findings_are_ranked_by_agreement_then_size(client, scan):
+    detect(client, scan)
+    service = client.app.state.detection
+    template, outlines = service.finding(client.get(f"/api/v1/series/{scan}/findings").json()["findings"][0]["id"])
+    order = [("groq", ["groq-review"], 40), ("one-small", ["nodule-box"], 5), ("one-large", ["nodule-box"], 30),
+             ("two-small", ["nodule-box", "nodule-seg"], 4), ("two-large", ["nodule-box", "nodule-seg"], 9), ("unsized", ["effusion"], None)]
+    with service.archive.connect() as db:
+        db.execute("DELETE FROM findings WHERE series_uid=?", (scan,))
+    for name, sources, size in order:
+        item = {**template, "id": name, "sources": [{**template["sources"][0], "detector": s} for s in sources],
+                "measurements": {**template["measurements"], "longest_mm": size}}
+        item.pop("status")
+        with service.archive.connect() as db:
+            db.execute("INSERT INTO findings(id,series_uid,status,body,outlines) VALUES(?,?,?,?,?)",
+                       (name, scan, "proposed", json.dumps(item), json.dumps(outlines)))
+    ranked = [f["id"] for f in service.findings(scan)["findings"]]
+    assert ranked == ["two-large", "two-small", "one-large", "one-small", "unsized", "groq"]
+
+
 CHILD_SCRIPT = """
 import multiprocessing, sys
 sys.path.insert(0, {directory!r})

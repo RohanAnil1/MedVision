@@ -1,10 +1,8 @@
 """HTTP routes for the optional Groq features."""
 import base64
-import json
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Response
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..archive import ImagingError
@@ -118,6 +116,16 @@ class ChatRequest(BaseModel):
     view: ViewerState
 
 
+class ChatEvent(BaseModel):
+    type: Literal["text", "tool", "look", "waiting", "permission", "error", "done"]
+    text: str | None = None
+    id: str | None = None
+    name: str | None = None
+    arguments: dict[str, Any] | None = None
+    seconds: float | None = None
+    message: str | None = None
+
+
 class ToolReport(BaseModel):
     call_id: str = Field(min_length=1, max_length=200)
     ok: bool
@@ -182,12 +190,16 @@ def assistant_routes(assistant):
     def cancel(job_id: str):
         return assistant.jobs.cancel(job_id)
 
-    @router.post("/ai/chat")
+    @router.post("/ai/chat", status_code=204)
     def chat(body: ChatRequest):
-        """A stream of JSON lines: text, tool, look, waiting, permission, error, done."""
         assistant.authorise()
-        events = assistant.copilot.ask(body.conversation, body.message, body.view.model_dump())
-        return StreamingResponse((json.dumps(event) + "\n" for event in events), media_type="application/x-ndjson")
+        assistant.copilot.start(body.conversation, body.message, body.view.model_dump())
+        return Response(status_code=204)
+
+    @router.get("/ai/chat/{conversation}/events", response_model=list[ChatEvent], response_model_exclude_none=True)
+    def events(conversation: Identifier):
+        """Events since the last call. Ask again until `done` arrives."""
+        return assistant.copilot.collect(conversation)
 
     @router.post("/ai/chat/{conversation}/results", status_code=204)
     def report(conversation: Identifier, body: ToolReport):

@@ -628,11 +628,28 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Chat
-         * @description A stream of JSON lines: text, tool, look, waiting, permission, error, done.
-         */
+        /** Chat */
         post: operations["chat_api_v1_ai_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/chat/{conversation}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description Events since the last call. Ask again until `done` arrives.
+         */
+        get: operations["events_api_v1_ai_chat__conversation__events_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -775,6 +792,28 @@ export interface components {
         Body_import_files_api_v1_imports_post: {
             /** Files */
             files: string[];
+        };
+        /** ChatEvent */
+        ChatEvent: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "tool" | "look" | "waiting" | "permission" | "error" | "done";
+            /** Text */
+            text?: string | null;
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            } | null;
+            /** Seconds */
+            seconds?: number | null;
+            /** Message */
+            message?: string | null;
         };
         /** ChatRequest */
         ChatRequest: {
@@ -2629,12 +2668,41 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    events_api_v1_ai_chat__conversation__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatEvent"][];
                 };
             };
             /** @description Validation Error */

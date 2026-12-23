@@ -65,6 +65,9 @@ def safe_relative(name):
     return Path(*path.parts)
 
 
+VERSION = "0.2.0"
+
+
 def create_app(config=None, detection=None, assistant=None):
     config = config or Config.environment()
     archive, jobs = Archive(config), Jobs()
@@ -78,7 +81,7 @@ def create_app(config=None, detection=None, assistant=None):
         detection.close()
         jobs.close()
         volumes.clear()
-    app = FastAPI(title="MedVision Local API", version="0.1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="MedVision Local API", version=VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.archive, app.state.jobs, app.state.detection, app.state.assistant = archive, jobs, detection, assistant
     app.add_middleware(CORSMiddleware, allow_origins=[config.origin], allow_methods=["GET", "POST", "PUT", "DELETE"],
                        allow_headers=["Authorization", "Content-Type"], expose_headers=["X-Image-Geometry", "X-Pixel-Shape", "X-Pixel-Dtype"])
@@ -111,7 +114,7 @@ def create_app(config=None, detection=None, assistant=None):
 
     @app.get("/health")
     def health():
-        return {"service": "medvision", "version": "0.1.0", "networking_enabled": assistant.active()}
+        return {"service": "medvision", "version": VERSION, "networking_enabled": assistant.active()}
 
     @app.get("/api/v1/studies", response_model=list[StudyResponse])
     def studies(q: str = ""):
