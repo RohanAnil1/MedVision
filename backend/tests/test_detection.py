@@ -210,6 +210,16 @@ def test_organ_findings_outside_their_organ_are_dropped(client, scan, monkeypatc
     assert {f["label"] for f in client.get(f"/api/v1/series/{scan}/findings").json()["findings"]} == {"Lung nodule"}
 
 
+@pytest.mark.parametrize("damage", ["wrong shape", "damaged file", "missing file", "nonsense"])
+def test_an_unusable_result_costs_only_that_detector(client, scan, monkeypatch, damage):
+    monkeypatch.setenv("FAKE_DETECTION", damage)
+    job = detect(client, scan)
+    assert job["status"] == "completed", job
+    outcome = next(d for d in job["result"]["detectors"] if d["id"] == "liver-lesion")
+    assert outcome["status"] == "failed" and outcome["reason"] == "Its result could not be read." and outcome["count"] == 0
+    assert "Lung nodule" in {f["label"] for f in client.get(f"/api/v1/series/{scan}/findings").json()["findings"]}
+
+
 def test_findings_are_ranked_by_agreement_then_size(client, scan):
     detect(client, scan)
     service = client.app.state.detection

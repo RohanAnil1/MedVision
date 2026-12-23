@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import uuid
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -180,6 +181,20 @@ class Detection:
             raise ImagingError(f"The detection process stopped unexpectedly: {detail}")
         return notes
 
+    @staticmethod
+    def convert(directory, output, detector, volume, geometry):
+        """One detector's raw output as measured regions, and how many were left out."""
+        if output["kind"] == "mask":
+            with np.load(directory / output["file"]) as data:
+                mask = data["mask"]
+            if mask.shape != volume.shape:
+                raise ValueError("The mask does not match this series.")
+            return regions.from_mask(volume, geometry, mask, {int(k): v for k, v in output["names"].items()}, detector.minimum_ml)
+        if output["kind"] == "boxes":
+            kept = [b for b in output["boxes"] if b["score"] >= detector.thresholds["high"]]
+            return regions.from_boxes(volume, geometry, kept), len(output["boxes"]) - len(kept) + output["ignored_outside_lungs"]
+        return regions.from_scores(volume, output, detector.thresholds["high"]), 0
+
     def measure(self, directory, result, volume, geometry, detectors):
         """Convert raw worker output into measured findings."""
         anatomy, names, organs = None, {}, []
@@ -193,20 +208,14 @@ class Detection:
         known, found, outcomes = {d.id: d for d in detectors}, [], []
         for outcome in result["detectors"]:
             detector, output = known[outcome["id"]], outcome.pop("output")
-            count, dropped = 0, 0
+            count, dropped, items = 0, 0, None
             if output:
-                if output["kind"] == "mask":
-                    with np.load(directory / output["file"]) as data:
-                        mask = data["mask"]
-                    if mask.shape != volume.shape:
-                        raise ImagingError("A detection mask does not match this series.")
-                    items, dropped = regions.from_mask(volume, geometry, mask, {int(k): v for k, v in output["names"].items()}, detector.minimum_ml)
-                elif output["kind"] == "boxes":
-                    kept = [b for b in output["boxes"] if b["score"] >= detector.thresholds["high"]]
-                    dropped = len(output["boxes"]) - len(kept) + output["ignored_outside_lungs"]
-                    items = regions.from_boxes(volume, geometry, kept)
-                else:
-                    items = regions.from_scores(volume, output, detector.thresholds["high"])
+                try:
+                    items, dropped = self.convert(directory, output, detector, volume, geometry)
+                except (ValueError, KeyError, TypeError, IndexError, OSError, zipfile.BadZipFile):
+                    # One unusable result must not cost the results of the other detectors.
+                    outcome.update(status="failed", reason="Its result could not be read.")
+            if items is not None:
                 for item in items:
                     item["sources"] = [{"detector": detector.id, "name": detector.name, "score": item.get("score")}]
                     item.setdefault("score", None)

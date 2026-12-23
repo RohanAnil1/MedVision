@@ -46,6 +46,14 @@ if job["kind"] == "volume":
                 {"low": low[::-1].tolist(), "high": high[::-1].tolist(), "score": 0.9, "label": "Lung nodule"},
                 {"low": [0, 0, 0], "high": [2, 2, 1], "score": 0.2, "label": "Lung nodule"},
                 {"low": [0, 0, 0], "high": [2, 2, 1], "score": 0.05, "label": "Lung nodule"}]}
+        elif detector["id"] == "liver-lesion" and behaviour in ("wrong shape", "damaged file", "missing file", "nonsense"):
+            outcome["output"] = {"kind": "mask", "file": "bad.npz", "names": {"1": "Liver lesion"}}
+            if behaviour == "wrong shape":
+                np.savez_compressed(directory / "bad.npz", mask=np.ones((2, 2, 2), np.uint8))
+            elif behaviour == "damaged file":
+                (directory / "bad.npz").write_bytes(b"PK\x03\x04 cut off")
+            elif behaviour == "nonsense":
+                outcome["output"] = {"kind": "boxes", "boxes": [{"box": None}]}
         elif detector["id"] == "liver-lesion" and behaviour == "misplaced":
             mask = np.zeros(volume.shape, np.uint8)
             mask[tuple(bright.T)] = 1
