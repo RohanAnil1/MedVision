@@ -29,10 +29,17 @@ try {
   await expect(window.getByRole('textbox',{name:'Study storage folder'})).toHaveValue(selectedStorage)
   await window.getByRole('button',{name:'Save storage location',exact:true}).click()
   await expect(window.getByRole('status')).toContainText('Storage location saved')
+  // Reaching this state needs the operating system's credential store and the Groq modules in the package.
+  await expect(window.getByRole('checkbox',{name:'Use Groq features'})).not.toBeChecked()
   await window.getByRole('button',{name:'Close settings',exact:true}).click()
   await window.getByRole('button',{name:'CT Synthetic CT phantom 5 frames'}).click()
   await expect(window.getByText('Loading local image data…')).toBeHidden({timeout:30000})
   await expect(window.locator('.viewport-message.error')).toHaveCount(0)
+  await window.getByRole('button',{name:'Findings',exact:true}).click()
+  // Without the optional pack the panel must say how to get it; with it, detection must be offered.
+  await expect(window.getByRole('button',{name:'Run detection',exact:true}).or(window.getByText(/detection pack/i)).first()).toBeVisible()
+  await expect(window.getByRole('button',{name:'Offline',exact:true})).toBeVisible()
+  await window.getByRole('button',{name:'Findings',exact:true}).click()
   const imageCenter=()=>window.locator('.render-surface canvas').evaluate(canvas=>{
     const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height
     const ctx=copy.getContext('2d');ctx.drawImage(canvas,0,0)

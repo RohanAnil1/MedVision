@@ -7,7 +7,7 @@ export function VolumeControls({style,range,onChange,onReset}:{style:VolumeStyle
   const update=(values:Partial<VolumeStyle>)=>onChange({...style,...values})
   function crop(index:number,value:number){const bounds=[...style.crop] as CropBounds;bounds[index]=index%2===0?Math.min(value,bounds[index+1]-1):Math.max(value,bounds[index-1]+1);update({crop:bounds})}
   return <div className="volume-settings" onPointerDown={e=>e.stopPropagation()}>
-    <div className="flex justify-between items-center"><strong>VOLUME DISPLAY</strong><Button variant="ghost" onClick={()=>setExpanded(!expanded)}>{expanded?'Hide controls':'Show controls'}</Button></div>
+    <div className="flex justify-between items-center"><strong>Volume display</strong><Button variant="ghost" size="small" onClick={()=>setExpanded(!expanded)}>{expanded?'Hide controls':'Show controls'}</Button></div>
     {expanded&&<><label>Color preset<select aria-label="Volume color preset" value={style.preset} onChange={e=>update({preset:e.target.value as VolumeStyle['preset']})}><option value="bone">Bone tones</option><option value="soft">Soft tissue tones</option><option value="grayscale">Grayscale</option></select></label>
       <label>Threshold<input aria-label="Volume threshold" type="number" min={range[0]} max={range[1]} value={style.threshold} onChange={e=>update({threshold:Number(e.target.value)})}/></label>
       <label>Opacity<input aria-label="Volume opacity" type="range" min={0} max={1} step={0.01} value={style.opacity} onChange={e=>update({opacity:Number(e.target.value)})}/><span>{Math.round(style.opacity*100)}%</span></label>

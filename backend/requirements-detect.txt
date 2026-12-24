@@ -1,0 +1,6 @@
+# Optional detection pack. Installed into its own environment by scripts/setup-detection.py,
+# never into the backend environment: PyTorch and nnU-Net need newer, looser dependencies.
+TotalSegmentator==2.18.0
+nnunetv2==2.9.2
+monai==1.6.2
+torchxrayvision==1.5.7

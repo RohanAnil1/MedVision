@@ -23,40 +23,51 @@
   },
   {
     "name": "anyio",
-    "version": "4.15.1",
+    "version": "4.16.0",
     "license": "MIT",
     "classifiers": [],
     "license_files": [
-      "anyio-4.15.1.dist-info/licenses/LICENSE"
+      "anyio-4.16.0.dist-info/licenses/LICENSE"
+    ]
+  },
+  {
+    "name": "backports.tarfile",
+    "version": "1.2.0",
+    "license": "UNKNOWN",
+    "classifiers": [
+      "License :: OSI Approved :: MIT License"
+    ],
+    "license_files": [
+      "backports.tarfile-1.2.0.dist-info/LICENSE"
     ]
   },
   {
     "name": "certifi",
-    "version": "2026.7.22",
+    "version": "2026.11.20",
     "license": "MPL-2.0",
     "classifiers": [
       "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
     ],
     "license_files": [
-      "certifi-2026.7.22.dist-info/licenses/LICENSE"
+      "certifi-2026.11.20.dist-info/licenses/LICENSE"
     ]
   },
   {
     "name": "chardet",
-    "version": "7.6.0",
+    "version": "7.7.0",
     "license": "0BSD",
     "classifiers": [],
     "license_files": [
-      "chardet-7.6.0.dist-info/licenses/LICENSE"
+      "chardet-7.7.0.dist-info/licenses/LICENSE"
     ]
   },
   {
     "name": "click",
-    "version": "8.5.0",
+    "version": "8.5.1",
     "license": "BSD-3-Clause",
     "classifiers": [],
     "license_files": [
-      "click-8.5.0.dist-info/licenses/LICENSE.txt"
+      "click-8.5.1.dist-info/licenses/LICENSE.txt"
     ]
   },
   {
@@ -72,13 +83,13 @@
   },
   {
     "name": "exceptiongroup",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "license": "UNKNOWN",
     "classifiers": [
       "License :: OSI Approved :: MIT License"
     ],
     "license_files": [
-      "exceptiongroup-1.3.1.dist-info/licenses/LICENSE"
+      "exceptiongroup-1.3.2.dist-info/licenses/LICENSE"
     ]
   },
   {
@@ -127,11 +138,20 @@
   },
   {
     "name": "idna",
-    "version": "3.20",
+    "version": "3.22",
     "license": "BSD-3-Clause",
     "classifiers": [],
     "license_files": [
-      "idna-3.20.dist-info/licenses/LICENSE.md"
+      "idna-3.22.dist-info/licenses/LICENSE.md"
+    ]
+  },
+  {
+    "name": "importlib_metadata",
+    "version": "9.0.1",
+    "license": "Apache-2.0",
+    "classifiers": [],
+    "license_files": [
+      "importlib_metadata-9.0.1.dist-info/licenses/LICENSE"
     ]
   },
   {
@@ -141,6 +161,53 @@
     "classifiers": [],
     "license_files": [
       "iniconfig-2.3.1.dist-info/licenses/LICENSE"
+    ]
+  },
+  {
+    "name": "jaraco.classes",
+    "version": "3.4.0",
+    "license": "UNKNOWN",
+    "classifiers": [
+      "License :: OSI Approved :: MIT License"
+    ],
+    "license_files": [
+      "jaraco.classes-3.4.0.dist-info/LICENSE"
+    ]
+  },
+  {
+    "name": "jaraco.context",
+    "version": "6.1.2",
+    "license": "MIT",
+    "classifiers": [],
+    "license_files": [
+      "jaraco_context-6.1.2.dist-info/licenses/LICENSE"
+    ]
+  },
+  {
+    "name": "jaraco.functools",
+    "version": "4.6.0",
+    "license": "MIT",
+    "classifiers": [],
+    "license_files": [
+      "jaraco_functools-4.6.0.dist-info/licenses/LICENSE"
+    ]
+  },
+  {
+    "name": "keyring",
+    "version": "25.7.0",
+    "license": "MIT",
+    "classifiers": [],
+    "license_files": [
+      "keyring-25.7.0.dist-info/licenses/LICENSE"
+    ]
+  },
+  {
+    "name": "more-itertools",
+    "version": "11.1.0",
+    "license": "MIT",
+    "classifiers": [],
+    "license_files": [
+      "more_itertools-11.1.0.dist-info/licenses/LICENSE"
     ]
   },
   {
@@ -174,13 +241,13 @@
   },
   {
     "name": "packaging",
-    "version": "26.3",
+    "version": "26.4",
     "license": "Apache-2.0 OR BSD-2-Clause",
     "classifiers": [],
     "license_files": [
-      "packaging-26.3.dist-info/licenses/LICENSE",
-      "packaging-26.3.dist-info/licenses/LICENSE.APACHE",
-      "packaging-26.3.dist-info/licenses/LICENSE.BSD",
+      "packaging-26.4.dist-info/licenses/LICENSE",
+      "packaging-26.4.dist-info/licenses/LICENSE.APACHE",
+      "packaging-26.4.dist-info/licenses/LICENSE.BSD",
       "packaging/licenses/__init__.py",
       "packaging/licenses/__pycache__/__init__.cpython-310.pyc",
       "packaging/licenses/__pycache__/_spdx.cpython-310.pyc",
@@ -218,31 +285,31 @@
   },
   {
     "name": "pluggy",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "license": "MIT",
     "classifiers": [
       "License :: OSI Approved :: MIT License"
     ],
     "license_files": [
-      "pluggy-1.6.0.dist-info/licenses/LICENSE"
+      "pluggy-1.7.0.dist-info/licenses/LICENSE"
     ]
   },
   {
     "name": "pydantic",
-    "version": "2.14.1",
+    "version": "2.14.4",
     "license": "MIT",
     "classifiers": [],
     "license_files": [
-      "pydantic-2.14.1.dist-info/licenses/LICENSE"
+      "pydantic-2.14.4.dist-info/licenses/LICENSE"
     ]
   },
   {
     "name": "pydantic_core",
-    "version": "2.50.1",
+    "version": "2.50.5",
     "license": "MIT",
     "classifiers": [],
     "license_files": [
-      "pydantic_core-2.50.1.dist-info/licenses/LICENSE"
+      "pydantic_core-2.50.5.dist-info/licenses/LICENSE"
     ]
   },
   {
@@ -269,14 +336,14 @@
   },
   {
     "name": "pyinstaller-hooks-contrib",
-    "version": "2026.8",
+    "version": "2026.11",
     "license": "UNKNOWN",
     "classifiers": [
       "License :: OSI Approved :: Apache Software License",
       "License :: OSI Approved :: GNU General Public License v2 (GPLv2)"
     ],
     "license_files": [
-      "pyinstaller_hooks_contrib-2026.8.dist-info/licenses/LICENSE"
+      "pyinstaller_hooks_contrib-2026.11.dist-info/licenses/LICENSE"
     ]
   },
   {
@@ -438,11 +505,11 @@
   },
   {
     "name": "typing-inspection",
-    "version": "0.4.4",
+    "version": "0.4.5",
     "license": "MIT",
     "classifiers": [],
     "license_files": [
-      "typing_inspection-0.4.4.dist-info/licenses/LICENSE"
+      "typing_inspection-0.4.5.dist-info/licenses/LICENSE"
     ]
   },
   {
@@ -463,6 +530,15 @@
     ],
     "license_files": [
       "uvicorn-0.34.2.dist-info/licenses/LICENSE.md"
+    ]
+  },
+  {
+    "name": "zipp",
+    "version": "4.1.2",
+    "license": "MIT",
+    "classifiers": [],
+    "license_files": [
+      "zipp-4.1.2.dist-info/licenses/LICENSE"
     ]
   }
 ]

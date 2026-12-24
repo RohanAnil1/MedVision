@@ -12,6 +12,10 @@ export function initializeImaging() {
     await core.init()
     preferredCPU=core.getShouldUseCPURendering()
     tools.init()
+    // Ice blue marks what a person drew; amber is reserved for marks made by a model.
+    const styles = tools.annotation.config.style
+    const defaults = styles.getDefaultToolStyles()
+    styles.setDefaultToolStyles({...defaults, global: {...defaults.global, color: 'rgb(140, 201, 232)', colorHighlighted: 'rgb(255, 255, 255)', colorSelected: 'rgb(190, 228, 246)', textBoxColor: 'rgb(140, 201, 232)', textBoxFontFamily: 'Atkinson Hyperlegible Next Variable, Segoe UI, sans-serif', textBoxFontSize: '13px'}})
     dicomLoader.init({ maxWebWorkers: Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2)), useLegacyMetadataProvider: true,
       beforeSend: () => ({ Authorization: `Bearer ${getSession()}` }),
     })

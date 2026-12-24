@@ -8,13 +8,17 @@ from typing import Literal
 
 import numpy as np
 import pydicom
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from .ai.routes import assistant_routes
+from .ai.service import Assistant
 from .archive import Archive, ImagingError
 from .config import Config
+from .detect.routes import detection_routes
+from .detect.service import Detection
 from .imaging import oblique, pixels, png, patient_reconstruction, patient_plane_geometry, window
 from .jobs import Jobs
 from .measurements import calculate, measurement_csv, measurement_pdf
@@ -61,17 +65,24 @@ def safe_relative(name):
     return Path(*path.parts)
 
 
-def create_app(config=None):
+VERSION = "0.2.0"
+
+
+def create_app(config=None, detection=None, assistant=None):
     config = config or Config.environment()
     archive, jobs = Archive(config), Jobs()
-    volumes=VolumeCache(archive)
+    volumes = VolumeCache(archive)
+    detection = detection(archive, volumes) if detection else Detection(archive, volumes)
+    assistant = assistant(archive, detection) if assistant else Assistant(archive, detection)
     @asynccontextmanager
     async def lifespan(app):
         yield
+        assistant.close()
+        detection.close()
         jobs.close()
         volumes.clear()
-    app = FastAPI(title="MedVision Local API", version="0.1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
-    app.state.archive, app.state.jobs = archive, jobs
+    app = FastAPI(title="MedVision Local API", version=VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
+    app.state.archive, app.state.jobs, app.state.detection, app.state.assistant = archive, jobs, detection, assistant
     app.add_middleware(CORSMiddleware, allow_origins=[config.origin], allow_methods=["GET", "POST", "PUT", "DELETE"],
                        allow_headers=["Authorization", "Content-Type"], expose_headers=["X-Image-Geometry", "X-Pixel-Shape", "X-Pixel-Dtype"])
 
@@ -103,7 +114,7 @@ def create_app(config=None):
 
     @app.get("/health")
     def health():
-        return {"service": "medvision", "version": "0.1.0", "networking_enabled": False}
+        return {"service": "medvision", "version": VERSION, "networking_enabled": assistant.active()}
 
     @app.get("/api/v1/studies", response_model=list[StudyResponse])
     def studies(q: str = ""):
@@ -197,14 +208,18 @@ def create_app(config=None):
             "X-Image-Geometry": json.dumps(geometry), "X-Pixel-Shape": json.dumps(list(array.shape)), "X-Pixel-Dtype": str(array.dtype)})
 
     @app.get("/api/v1/instances/{image_id}/preview")
-    def preview(image_id: str, frame: int = 0, center: float | None = None, width: float | None = None, invert: bool = False):
+    def preview(image_id: str, frame: int = 0, center: float | None = None, width: float | None = None, invert: bool = False,
+                size: int | None = Query(default=None, ge=16, le=1024)):
         ds, array, geometry = pixels(Path(archive.instance(image_id)["path"]), frame)
+        if size and max(array.shape[:2]) > size:
+            step = max(array.shape[:2]) // size
+            array = array[::step, ::step]
         image = window(array, center, width, invert ^ (str(ds.PhotometricInterpretation) == "MONOCHROME1"))
         return Response(png(image), media_type="image/png")
 
     @app.get("/api/v1/settings", response_model=SettingsResponse)
     def settings():
-        return {"storage_path": str(archive.storage), "networking_enabled": False, "max_volume_bytes": config.max_volume_bytes}
+        return {"storage_path": str(archive.storage), "networking_enabled": assistant.active(), "max_volume_bytes": config.max_volume_bytes}
 
     @app.put("/api/v1/settings/storage")
     def storage(body: StorageRequest):
@@ -242,6 +257,9 @@ def create_app(config=None):
     def delete_annotation(annotation_id: str):
         with archive.connect() as db:
             db.execute("DELETE FROM annotations WHERE id=?", (annotation_id,))
+            # Removing the saved measurement of an accepted finding reopens the suggestion.
+            if annotation_id.startswith("ai-"):
+                db.execute("UPDATE findings SET status='proposed' WHERE id=? AND status='accepted'", (annotation_id[3:],))
         return {"deleted": True}
 
     @app.get("/api/v1/series/{series_uid}/exports/measurements")
@@ -277,4 +295,6 @@ def create_app(config=None):
         image = oblique(volume, geometry, body.origin, body.u, body.v, (body.rows, body.columns), body.spacing)
         return Response(png(window(image, body.center, body.width)), media_type="image/png")
 
+    app.include_router(detection_routes(detection, lambda record: save_annotation(record["id"], Annotation(**record)), delete_annotation))
+    app.include_router(assistant_routes(assistant))
     return app

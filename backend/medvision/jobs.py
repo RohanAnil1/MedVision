@@ -20,14 +20,15 @@ class Jobs:
                 if finished:
                     del self.items[finished]
             job_id = uuid.uuid4().hex
-            job = {"id": job_id, "kind": kind, "status": "queued", "progress": 0, "result": None, "error": None, "cancel": threading.Event()}
+            job = {"id": job_id, "kind": kind, "status": "queued", "progress": 0, "label": None, "result": None, "error": None, "cancel": threading.Event()}
             self.items[job_id] = job
 
         def run():
             try:
                 job["status"] = "running"
-                def progress(done, total):
+                def progress(done, total, label=None):
                     job["progress"] = done / max(total, 1)
+                    job["label"] = label
                 result = work(job["cancel"], progress)
                 job["result"] = result
                 job["status"] = "cancelled" if job["cancel"].is_set() else "completed"

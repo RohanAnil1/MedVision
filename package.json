@@ -1,8 +1,8 @@
 {
   "name": "medvision",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Offline educational and research DICOM workstation",
+  "description": "Local educational and research DICOM workstation with on-device detection",
   "author": "MedVision contributors",
   "license": "MIT",
   "type": "module",
@@ -23,6 +23,7 @@
     "@cornerstonejs/core": "5.11.7",
     "@cornerstonejs/dicom-image-loader": "5.11.7",
     "@cornerstonejs/tools": "5.11.7",
+    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
     "@kitware/vtk.js": "36.4.1",
     "@radix-ui/react-dialog": "1.1.6",
     "@radix-ui/react-tooltip": "1.1.8",

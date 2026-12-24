@@ -24,6 +24,8 @@ Both platforms must offer the same core features.
 
 ## 2. Fully Offline Operation
 
+> **Amendment, version 0.2 (2026-12-24), requested by the project owner.** The rules below stay the default and still hold for everything that ships turned on, detection included. One exception is allowed: optional Groq features that are off until the user turns them on and enters their own key. They may send text with identifiers removed, and pictures without DICOM tags that the user has seen and approved. MedVision must keep working in full without them, except for those features themselves.
+
 **This is a strict and non-negotiable requirement.**
 
 - No cloud computing.
