@@ -69,7 +69,11 @@ The script downloads PyTorch, the detection libraries and the model weights, and
 
 Open a series, choose **Findings** and **Run detection**. MedVision first maps the organs, then runs only the detectors that suit what it sees. Every finding gets a size, volume, mean density, location and slice, measured on this computer. Findings on which two models agree come first. Click one to jump to it, then accept, edit or reject it. Accepted findings are saved as measurements marked "AI-assisted".
 
-No accuracy figure is claimed. To measure it on your own labelled scans, see `python scripts/detect-eval.py --help`. `python scripts/make-demo-study.py FOLDER` creates a synthetic chest CT to try things out; it says nothing about accuracy on patients.
+**How accurate is it?** Only the lung nodule detection has been measured on patients. On 14 chest CTs that were set aside for the test, the balanced setting marked 21 of the 25 nodules that two radiologists agreed on (84%, 95% interval 65 to 94%). It also marked other spots: 2 in a typical scan, 5 on average, and 31 in the worst one. The scans come from one hospital, so expect other results elsewhere. No other detector has an accuracy figure. [docs/VALIDATION.md](docs/VALIDATION.md) has the method and the limits.
+
+On an RTX 5060 Laptop GPU, checking a chest CT for nodules takes about 30 seconds.
+
+To measure on your own labelled scans, see `python scripts/detect-eval.py --help`; `scripts/convert-lndb.py` prepares the public LNDb scans for it. `python scripts/make-demo-study.py FOLDER` creates a synthetic chest CT to try things out; it says nothing about accuracy on patients.
 
 Fractures on CT, brain tumours, mammography and ultrasound are not covered.
 
@@ -101,6 +105,8 @@ npm.cmd run api:types
 ```
 
 `npm test` runs everything: backend, privacy, unit, browser and desktop tests. The browser tests use scripted detectors and a stand-in for Groq on this computer, so they need neither the detection pack nor a key.
+
+After changing the detection engine or its library versions, also run `.detection\venv\Scripts\python.exe scripts/check-engine.py`. It takes about 80 seconds on an NVIDIA GPU and compares the engine with the libraries it replaces: resampling, orientation, model input and output, and the position of detected boxes.
 
 The imaging tests create synthetic CT data with known pixel values, geometry, and spacing. Browser tests exercise the production build and monitor outbound browser requests. Passing these tests alone does not qualify every GPU, Windows version, or macOS architecture.
 

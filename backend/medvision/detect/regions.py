@@ -179,8 +179,6 @@ def merge(findings):
             merged.append(item)
         else:
             partner["sources"].extend(item["sources"])
-            scores = [f["score"] for f in (partner, item) if f.get("score") is not None]
-            partner["score"] = max(scores) if scores else None
             partner["warnings"] = list(dict.fromkeys(partner["warnings"] + item["warnings"]))
     return merged
 

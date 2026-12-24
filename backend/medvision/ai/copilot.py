@@ -42,7 +42,7 @@ VIEWER_TOOLS = [
     tool("show_finding", "Jump to a finding from get_findings.", finding={"type": "string", "description": "for example F1"}),
     tool("set_display", "Invert the greyscale or show one or four viewports.", invert={"type": "boolean", "optional": True}, viewports={"type": "integer", "enum": [1, 4], "optional": True}),
     tool("open_series", "Open another series from list_series.", series={"type": "string", "description": "for example S2"}),
-    tool("run_detection", "Start the local detection models on the open series. Takes one to several minutes; findings appear in the panel."),
+    tool("run_detection", "Start the local detection models on the open series. Usually takes about a minute with an NVIDIA GPU, much longer without; findings appear in the panel."),
 ]
 LOCAL_TOOLS = [
     tool("get_findings", "Read detected findings with measurements, review status and which detectors ran."),

@@ -15,7 +15,7 @@ Statuses distinguish source implementation from verified runtime behavior. No fu
 | 2D viewing/window/level/transforms/cine | Stack, navigation, window, rotate, horizontal flip and reset pass Chromium tests that compare image pixels, in GPU and CPU mode; cine tests pending |
 | Multi-viewport comparison | Independent viewport selection implemented; synchronization pending |
 | Length/angle/Cobb/ROI tools | Analytic length/angle/Cobb/rectangle ROI tests pass; browser length drawing/save passes; other interactive tools need acceptance |
-| Local detection | Eight detectors for chest, head and abdomen CT, abdomen MR and chest X-ray; every one has loaded and run on Windows with an RTX 5060 Laptop GPU. Accuracy on patients **not measured** |
+| Local detection | Eight detectors for chest, head and abdomen CT, abdomen MR and chest X-ray; every one has loaded and run on Windows with an RTX 5060 Laptop GPU. Lung nodules measured on 14 real chest CTs set aside for the test: 84% found, 5 false alarms per scan. Accuracy of the others on patients **not measured** |
 | Finding measurement and location | Size, volume, density, organ and slice computed locally; analytic phantoms pass, including rotated acquisitions |
 | Finding review | Rank, sensitivity and size filters, outlines, jump, accept, edit, reject and undo pass browser tests |
 | Detection failure handling | Out of memory, cancellation, missing weights, bad output, crash and upgrade from a 0.1 archive pass automated tests |

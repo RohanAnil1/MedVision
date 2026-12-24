@@ -953,6 +953,8 @@ export interface components {
             shape: "outline" | "box" | "area";
             /** Score */
             score: number | null;
+            /** Level */
+            level?: ("high" | "balanced" | "strict") | null;
             /** Sources */
             sources: components["schemas"]["Source"][];
             /** Instance Id */

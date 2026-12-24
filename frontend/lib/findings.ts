@@ -3,6 +3,7 @@ import { json, type DetectionJob, type DetectionOptions, type Finding, type Find
 import { notifyMeasurements } from './annotations'
 
 export type Sensitivity = 'high' | 'balanced' | 'strict'
+const strictness: Sensitivity[] = ['high', 'balanced', 'strict']
 export type Outlines = Record<string, Record<string, [number, number][][]>>
 interface State {
   seriesUID: string; run: FindingsResponse['run']; findings: Finding[]; outlines: Outlines
@@ -59,17 +60,19 @@ export const useFindings = create<State>((set, get) => ({
 }))
 
 /** Whether a finding passes the current filters. Reviewed findings are always kept in view. */
-export function visible(finding: Finding, state: Pick<State, 'sensitivity' | 'minimumSize' | 'showRejected' | 'options'>) {
+export function visible(finding: Finding, state: Pick<State, 'sensitivity' | 'minimumSize' | 'showRejected'>) {
   if (finding.status === 'rejected') return state.showRejected
   if (finding.status === 'accepted') return true
   if ((finding.measurements.longest_mm ?? Infinity) < state.minimumSize) return false
-  // A model that only outlines regions gives no score to filter on.
-  const scored = finding.sources.filter(source => source.score !== null)
-  if (scored.length < finding.sources.length) return true
-  return scored.some(source => {
-    const limits = state.options?.detectors.find(detector => detector.id === source.detector)?.thresholds
-    return !limits || source.score! >= limits[state.sensitivity]
-  })
+  // The server states the strictest setting that still shows a finding. Groq's observations have none.
+  return !finding.level || strictness.indexOf(finding.level) >= strictness.indexOf(state.sensitivity)
+}
+/** The changes to the filters that bring a hidden finding into view, and no others. */
+export function reveal(finding: Finding, state: Pick<State, 'sensitivity' | 'minimumSize' | 'showRejected'>): Partial<Pick<State, 'sensitivity' | 'minimumSize' | 'showRejected'>> {
+  if (visible(finding, state)) return {}
+  if (finding.status === 'rejected') return {showRejected: true}
+  const looser = finding.level && strictness.indexOf(finding.level) < strictness.indexOf(state.sensitivity)
+  return {minimumSize: 0, ...(looser && {sensitivity: finding.level!})}
 }
 export const fromGroq = (finding: Finding) => finding.sources.every(source => source.detector === 'groq-review')
 export const confidence = (finding: Finding) => fromGroq(finding) ? 'low reliability' : finding.sources.length > 1 ? 'two models' : 'one model'

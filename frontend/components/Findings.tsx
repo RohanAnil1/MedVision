@@ -19,7 +19,7 @@ function Card({finding}: {finding: Finding}) {
   return <li ref={card} className={`finding ${finding.status} ${open ? 'open' : ''}`}>
     <button type="button" className="finding-summary" aria-expanded={open} onClick={show}>
       <span className="finding-title">{finding.label}</span>
-      {finding.score != null && <span className="finding-score" title="How sure the model says it is, from 0 to 1. Not a probability of disease.">score {finding.score.toFixed(2)}</span>}
+      {finding.score != null && <span className="finding-score" title="How sure the detection is, from 0 to 1. Where two models look for the same thing, it is their weighted average, and a model that saw nothing counts as 0. Not a probability of disease.">score {finding.score.toFixed(2)}</span>}
       <span className="finding-place">{finding.location ? finding.location[0].toUpperCase() + finding.location.slice(1) : finding.shape === 'area' ? 'Highlighted area' : 'Location not determined'}</span>
       {m.longest_mm != null && <span className="finding-size">{m.estimated && 'about '}{number(m.longest_mm, 1)} mm</span>}
     </button>
@@ -45,13 +45,14 @@ function Card({finding}: {finding: Finding}) {
 /** Optional online opinion. Shown under the local results so that it never looks like the main step. */
 function GroqActions({onSettings}: {onSettings: () => void}) {
   const {status, review, reviewError, reviewSeries, openPreview, cancelReview} = useAssistant()
-  const {findings, seriesUID} = useFindings()
-  const open = findings.filter(finding => finding.status === 'proposed' && !finding.second_look && !fromGroq(finding)).length
+  const state = useFindings(), {findings, seriesUID} = state
+  // Only what the filters show: every look costs one of a limited number of requests.
+  const open = findings.filter(finding => finding.status === 'proposed' && !finding.second_look && !fromGroq(finding) && visible(finding, state)).map(finding => finding.id)
   if (!status?.active) return <section className="groq"><p className="panel-note">Groq can take an independent second look. <button type="button" onClick={onSettings}>Set it up</button></p></section>
   const busy = review?.status === 'queued' || review?.status === 'running', result = review?.status === 'completed' && reviewSeries === seriesUID ? review.result : null
   return <section className="groq">
     {busy ? <div className="detect-progress"><p aria-live="polite">{review?.label || 'Waiting to start'}</p><progress aria-label="Groq review" max={1} value={review?.progress}/><Button size="small" onClick={() => void cancelReview()}>Stop review</Button></div>
-      : <div className="groq-buttons"><Button size="small" disabled={!open} onClick={() => openPreview({kind: 'second-look'})}>Second look{open ? ` at ${open}` : ''}</Button><Button size="small" onClick={() => openPreview({kind: 'quick'})}>Review whole scan</Button></div>}
+      : <div className="groq-buttons"><Button size="small" disabled={!open.length} onClick={() => openPreview({kind: 'second-look', findings: open})}>Second look{open.length ? ` at ${open.length}` : ''}</Button><Button size="small" onClick={() => openPreview({kind: 'quick'})}>Review whole scan</Button></div>}
     {reviewError && reviewSeries === seriesUID && <p className="problem" role="alert">{reviewError}</p>}
     {result && <p className="panel-note">{review?.kind === 'second-look' ? `Groq agrees with ${result.agrees}, is unsure about ${result.unsure} and disagrees with ${result.disagrees}.` : result.added ? `Groq added ${result.added} ${result.added === 1 ? 'observation' : 'observations'}.` : 'Groq added nothing new. That does not mean the scan is normal.'}{result.unreadable ? ` ${result.unreadable} ${result.unreadable === 1 ? 'answer' : 'answers'} could not be read.` : ''}</p>}
   </section>

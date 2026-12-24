@@ -3,7 +3,7 @@ vi.mock('./annotations', () => ({notifyMeasurements: () => undefined}))
 import type { Finding, Series } from './api'
 import { perform } from './assistant'
 import { applyPreset, goToImage, goToSlice, registerViewport, setMode, setProjection, setTool, setWindow } from './commands'
-import { useFindings, visible } from './findings'
+import { reveal, useFindings, visible } from './findings'
 import { useViewer } from './store'
 
 const series = {series_uid: '1.2.3', description: 'Chest', modality: 'CT'} as Series
@@ -59,20 +59,30 @@ describe('copilot actions', () => {
 })
 
 describe('finding filters', () => {
-  const finding = (score: number | null, longest: number | null, extra: object = {}) => ({status: 'proposed', shape: 'outline', measurements: {longest_mm: longest}, sources: [{detector: 'nodule-box', score}], ...extra}) as unknown as Finding
-  const state = {sensitivity: 'balanced', minimumSize: 6, showRejected: false, options: {detectors: [{id: 'nodule-box', thresholds: {high: 0.1, balanced: 0.4, strict: 0.7}}]}} as unknown as Parameters<typeof visible>[1]
-  it('filters on size and score but never hides what it cannot judge', () => {
-    expect(visible(finding(0.5, 8), state)).toBe(true)
-    expect(visible(finding(0.3, 8), state)).toBe(false)
-    expect(visible(finding(0.3, 8), {...state, sensitivity: 'high'})).toBe(true)
-    expect(visible(finding(0.5, 4), state)).toBe(false)
+  const finding = (level: Finding['level'], longest: number | null, extra: object = {}) => ({status: 'proposed', shape: 'outline', measurements: {longest_mm: longest}, sources: [], level, ...extra}) as unknown as Finding
+  const state: Parameters<typeof visible>[1] = {sensitivity: 'balanced', minimumSize: 6, showRejected: false}
+  it('filters on size and sensitivity but never hides what it cannot judge', () => {
+    expect(visible(finding('balanced', 8), state)).toBe(true)
+    expect(visible(finding('strict', 8), state)).toBe(true)
+    expect(visible(finding('high', 8), state)).toBe(false)
+    expect(visible(finding('high', 8), {...state, sensitivity: 'high'})).toBe(true)
+    expect(visible(finding('balanced', 8), {...state, sensitivity: 'strict'})).toBe(false)
+    expect(visible(finding('strict', 4), state)).toBe(false)
     expect(visible(finding(null, 8), state)).toBe(true)
     expect(visible(finding(null, null), state)).toBe(true)
   })
   it('keeps accepted findings and hides rejected ones unless asked', () => {
-    expect(visible(finding(0.01, 1, {status: 'accepted'}), state)).toBe(true)
-    expect(visible(finding(0.9, 20, {status: 'rejected'}), state)).toBe(false)
-    expect(visible(finding(0.9, 20, {status: 'rejected'}), {...state, showRejected: true})).toBe(true)
+    expect(visible(finding('high', 1, {status: 'accepted'}), state)).toBe(true)
+    expect(visible(finding('strict', 20, {status: 'rejected'}), state)).toBe(false)
+    expect(visible(finding('strict', 20, {status: 'rejected'}), {...state, showRejected: true})).toBe(true)
+  })
+  it('reveals a hidden finding by changing only what hides it', () => {
+    const strict = {...state, sensitivity: 'strict' as const}
+    expect(reveal(finding('strict', 8), state)).toEqual({})
+    expect(reveal(finding('strict', 4), strict)).toEqual({minimumSize: 0})
+    expect(reveal(finding('high', 8), strict)).toEqual({minimumSize: 0, sensitivity: 'high'})
+    expect(reveal(finding('strict', 8, {status: 'rejected'}), state)).toEqual({showRejected: true})
+    for (const hidden of [finding('high', 1), finding('high', 8, {status: 'rejected'})]) expect(visible(hidden, {...state, ...reveal(hidden, state)})).toBe(true)
   })
   it('starts empty for every series', () => { expect(useFindings.getState().findings).toEqual([]) })
 })

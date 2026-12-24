@@ -13,7 +13,7 @@ from pydicom.uid import generate_uid
 
 from medvision.app import create_app
 from medvision.archive import Archive
-from medvision.detect.registry import BY_ID, DETECTORS
+from medvision.detect.registry import BY_ID, DETECTORS, PAIRS, grade
 from medvision.detect.service import MANIFEST, WORKER, Detection
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_detection_worker.py"))]
@@ -68,7 +68,8 @@ def test_findings_are_measured_merged_and_tied_to_images(client, scan):
     found = client.get(f"/api/v1/series/{scan}/findings").json()["findings"]
     assert len(found) == 2
     top = found[0]
-    assert {s["detector"] for s in top["sources"]} == {"nodule-seg", "nodule-box"} and top["score"] == pytest.approx(250 / 255, abs=0.001)
+    assert {s["detector"] for s in top["sources"]} == {"nodule-seg", "nodule-box"} and top["score"] == pytest.approx(0.25 * 250 / 255 + 0.75 * 0.9, abs=0.001)
+    assert top["level"] == "strict"
     assert top["location"] == "right upper lobe" and top["slices"] == 3 and top["units"] == "HU"
     # Stored 520 * slope 2 - 1000.
     assert top["measurements"]["mean"] == 40
@@ -306,6 +307,29 @@ for room in (40e6, 20e6, 4e6):
 def test_faint_regions_are_offered_at_high_sensitivity_only(client, scan, monkeypatch):
     monkeypatch.setenv("FAKE_DETECTION", "faint")
     assert detect(client, scan)["status"] == "completed"
-    scores = sorted(s["score"] for f in client.get(f"/api/v1/series/{scan}/findings").json()["findings"] for s in f["sources"] if s["detector"] == "nodule-seg")
-    levels = BY_ID["nodule-seg"].thresholds
-    assert len(scores) == 2 and levels["high"] <= scores[0] < levels["balanced"] < levels["strict"] <= scores[1]
+    detect(client, scan, detectors=["nodule-seg"])
+    found = client.get(f"/api/v1/series/{scan}/findings").json()["findings"]
+    assert [(f["level"], f["score"]) for f in found] == [("strict", 0.98), ("high", 0.314)]
+
+
+def test_likelier_findings_come_before_larger_ones(client, scan):
+    detect(client, scan)
+    with client.archive.connect() as db:
+        for number, (level, size, sources) in enumerate([("high", 30, 1), ("strict", 5, 1), ("strict", 9, 1), (None, 7, 1), ("balanced", 12, 1), ("high", 4, 2)]):
+            body = {"id": str(number), "label": "Lung nodule", "level": level, "measurements": {"longest_mm": size}, "sources": [{"detector": "nodule-box", "score": 0.5}] * sources}
+            db.execute("INSERT INTO findings(id,series_uid,status,body,outlines) VALUES(?,'1.2.3','proposed',?,'{}')", (str(number), json.dumps(body)))
+    assert [f["id"] for f in client.app.state.detection.findings("1.2.3")["findings"]] == ["5", "2", "3", "1", "4", "0"]
+
+
+def test_two_models_for_one_thing_are_judged_together():
+    def judged(completed, size=8, **scores):
+        finding = {"label": "Lung nodule", "measurements": {"longest_mm": size}, "sources": [{"detector": d.replace("_", "-"), "score": s} for d, s in scores.items()]}
+        return grade(finding, completed), finding["score"]
+    both, cuts = ["nodule-seg", "nodule-box", "liver-lesion"], PAIRS[0].thresholds
+    assert judged(both, nodule_seg=0.9, nodule_box=0.7) == ("strict", 0.75)
+    assert judged(both, nodule_seg=0.92) == ("high", 0.23)  # The other model saw nothing here, which counts against it.
+    assert judged(["nodule-seg"], nodule_seg=0.92) == ("strict", 0.92)  # The other one did not run, which says nothing.
+    assert judged(both, size=45, nodule_seg=0.92) == ("strict", 0.92)  # Too large for the other model to know.
+    assert judged(both, nodule_box=cuts["high"])[0] is None
+    assert cuts["high"] < cuts["balanced"] < cuts["strict"]
+    assert all(BY_ID[d].cutoff <= cuts["high"] for d in PAIRS[0].weights) and sum(PAIRS[0].weights.values()) == 1  # Weak ones are passed on: the other may confirm them.

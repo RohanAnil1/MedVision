@@ -16,7 +16,7 @@ from ..archive import ImagingError
 from ..imaging import frame_geometry, pixels, volume_layout
 from ..jobs import Jobs
 from . import regions
-from .registry import BY_ID, candidates
+from .registry import BY_ID, SENSITIVITY, candidates, grade
 
 WORKER = Path(__file__).with_name("worker.py")
 MANIFEST = Path(__file__).with_name("weights.json")
@@ -190,12 +190,12 @@ class Detection:
             if mask.shape != sure.shape or len(low) != 3 or min(low) < 0 or any(a + n > m for a, n, m in zip(low, mask.shape, volume.shape)):
                 raise ValueError("The mask does not match this series.")
             found, dropped = regions.from_mask(volume, geometry, mask, {int(k): v for k, v in output["names"].items()}, detector.minimum_ml, sure, low)
-            kept = [f for f in found if f["score"] >= detector.thresholds["high"]]
+            kept = [f for f in found if f["score"] >= detector.cutoff]
             return kept, dropped + len(found) - len(kept)
         if output["kind"] == "boxes":
-            kept = [b for b in output["boxes"] if b["score"] >= detector.thresholds["high"]]
+            kept = [b for b in output["boxes"] if b["score"] >= detector.cutoff]
             return regions.from_boxes(volume, geometry, kept), len(output["boxes"]) - len(kept) + output["ignored_outside_lungs"]
-        return regions.from_scores(volume, output, detector.thresholds["high"]), 0
+        return regions.from_scores(volume, output, detector.cutoff), 0
 
     def measure(self, directory, result, volume, geometry, detectors):
         """Convert raw worker output into measured findings."""
@@ -210,7 +210,7 @@ class Detection:
         known, found, outcomes = {d.id: d for d in detectors}, [], []
         for outcome in result["detectors"]:
             detector, output = known[outcome["id"]], outcome.pop("output")
-            count, dropped, items = 0, 0, None
+            dropped, items = 0, None
             if output:
                 try:
                     items, dropped = self.convert(directory, output, detector, volume, geometry)
@@ -219,8 +219,7 @@ class Detection:
                     outcome.update(status="failed", reason="Its result could not be read.")
             if items is not None:
                 for item in items:
-                    item["sources"] = [{"detector": detector.id, "name": detector.name, "score": item.get("score")}]
-                    item.setdefault("score", None)
+                    item["sources"] = [{"detector": detector.id, "name": detector.name, "score": item["score"]}]
                     if detector.kind == "volume":
                         low, high = item["bounds"]
                         shape = [b - a + 1 for a, b in zip(low, high)]
@@ -231,10 +230,17 @@ class Detection:
                     inside = [item for item in items if item["location"]]
                     dropped, items = dropped + len(items) - len(inside), inside
                 found.extend(items)
-                count = len(items)
-            outcomes.append({**outcome, "name": detector.name, "count": count, "ignored": dropped, "note": detector.note})
-        merged = regions.merge(found)
-        merged.sort(key=lambda f: (-len(f["sources"]), -(f["score"] or 0), -f["measurements"].get("volume_ml", 0)))
+            outcomes.append({**outcome, "name": detector.name, "count": len(items or ()), "ignored": dropped, "note": detector.note})
+        completed = [o["id"] for o in outcomes if o["status"] == "completed"]
+        merged = []
+        for finding in regions.merge(found):
+            if grade(finding, completed):
+                merged.append(finding)
+                continue
+            for outcome in outcomes:  # Too weak once both models' scores are taken together.
+                if outcome["id"] in {s["detector"] for s in finding["sources"]}:
+                    outcome.update(count=outcome["count"] - 1, ignored=outcome["ignored"] + 1)
+        merged.sort(key=lambda f: (-len(f["sources"]), -f["score"], -f["measurements"].get("volume_ml", 0)))
         return merged, {"device": result["device"], "detectors": outcomes, "organs": organs}
 
     def store(self, series_uid, found, summary, references):
@@ -288,8 +294,9 @@ class Detection:
             run = db.execute("SELECT body,created_at FROM detection_runs WHERE series_uid=?", (series_uid,)).fetchone()
             rows = db.execute("SELECT body,status FROM findings WHERE series_uid=? ORDER BY rowid", (series_uid,)).fetchall()
         found = [{**json.loads(r["body"]), "status": r["status"]} for r in rows]
-        # Rank: two detectors agree, then one detector, then observations from Groq alone. Largest first within each.
-        found.sort(key=lambda f: (groq_only(f), -len(f["sources"]), -(f["measurements"].get("longest_mm") or 0),
+        # Rank: two detectors agree, then one detector, then observations from Groq alone. Within each, first those
+        # that pass the strictest sensitivity setting, then the largest.
+        found.sort(key=lambda f: (groq_only(f), -len(f["sources"]), -SENSITIVITY.index(f.get("level") or "strict"), -(f["measurements"].get("longest_mm") or 0),
                                   -max((s["score"] or 0) for s in f["sources"])))
         return {"run": {**json.loads(run["body"]), "created_at": run["created_at"]} if run else None, "findings": found}
 

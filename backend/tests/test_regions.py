@@ -76,13 +76,12 @@ def test_box_is_measured_and_joined_with_the_matching_outline():
     assert boxes[0]["measurements"]["longest_mm"] == pytest.approx(13, abs=1) and boxes[0]["measurements"]["mean"] == 40
     for item in outlined:
         item["sources"] = [{"detector": "a", "score": None}]
-        item["score"] = None
     for item in boxes:
         item["sources"] = [{"detector": "b", "score": item["score"]}]
     merged = regions.merge(boxes + outlined)
     assert len(merged) == 2
     joined = next(m for m in merged if len(m["sources"]) == 2)
-    assert joined["shape"] == "outline" and joined["score"] == 0.8
+    assert joined["shape"] == "outline" and [s["score"] for s in joined["sources"]] == [None, 0.8]
 
 
 def test_different_labels_never_merge():

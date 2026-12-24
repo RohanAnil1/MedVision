@@ -100,6 +100,9 @@ def stop_with_parent():
 
 CANDIDATE = 0.1  # Voxels less likely than this are never reported.
 BYTES_PER_VOXEL = 215  # What the box detector needs on the GPU, measured, with some room.
+# How the box detector looks at a scan: voxel size relative to its training, and the axes mirrored in each look.
+# On real scans three magnifications found more than eight mirrored copies at one (docs/VALIDATION.md).
+LOOKS = {1.0: [()], 0.8: [()], 1.2: [()]}
 
 
 def load_engine():
@@ -136,6 +139,24 @@ def centred_anchors():
     return Anchors(feature_map_scales=(1, 2, 4), base_anchor_shapes=((6, 8, 4), (8, 6, 5), (10, 10, 6)))
 
 
+def stretch(image, affine, spacing):
+    """Linear resampling to a new voxel size, one axis after another: the same result as MONAI's Spacing with a
+    fifth of the memory. Returns the image and its affine; the first voxel stays where it is."""
+    import torch
+    old = np.linalg.norm(affine[:3, :3], axis=0)
+    for axis, (have, want) in enumerate(zip(old, spacing), start=1):
+        last = image.shape[axis] - 1
+        at = (torch.arange(int(round(last * have / want)) + 1, device=image.device, dtype=torch.float64) * (want / have)).clamp(max=last)
+        low = at.floor().long()
+        share = (at - low).to(image.dtype).view([-1 if n == axis else 1 for n in range(image.ndim)])
+        below, above = image.index_select(axis, low), image.index_select(axis, (low + 1).clamp(max=last))
+        image = below.lerp_(above, share)
+        del below, above
+    affine = affine.copy()
+    affine[:3, :3] *= np.array(spacing) / old
+    return image, affine
+
+
 def tile_size(size, voxels, steps=(16, 16, 8)):
     """The largest tile that fits: a whole scan at once is twice as fast as several overlapping parts."""
     tile = list(size)
@@ -149,8 +170,8 @@ def tile_size(size, voxels, steps=(16, 16, 8)):
 
 
 def fuse(views, overlap=0.22):
-    """Weighted box fusion: boxes seen in several mirrored views become one box, and its score is the average
-    over all views, so something seen in only one of eight counts for little."""
+    """Weighted box fusion: boxes seen in several looks become one box, and its score is the average over all
+    looks, so something seen in only one of them counts for less."""
     boxes = np.concatenate([b for b, _ in views]) if views else np.zeros((0, 6))
     scores = np.concatenate([s for _, s in views]) if views else np.zeros(0)
     source = np.concatenate([np.full(len(s), n) for n, (_, s) in enumerate(views)]) if views else np.zeros(0)
@@ -226,7 +247,7 @@ class Session:
             except Exception as error:
                 if not is_out_of_memory(error):
                     raise
-                last = error
+                last = error.with_traceback(None)  # The traceback would keep the failed attempt's memory in use.
                 emit(event="note", message=f"Not enough memory for {mode}; trying a lighter setting.")
         raise last or RuntimeError("No device is available.")
 
@@ -257,7 +278,7 @@ class Session:
         engine, network, torch = self.engine(device), spec["network"], self.torch
         organs = engine.to_canonical(torch.as_tensor(self.organ_mask(network["organs"])).to(engine.device))
         crop = engine.box(organs, network["margin_mm"])
-        names = {name: label for name, label in spec["labels"].items()}
+        names = spec["labels"]
         numbers = {k: name for k, name in engine.shelf.peek(network["dataset"]).labels.items() if name in names}
         if len(numbers) != len(names):
             raise RuntimeError("The model does not have the expected labels.")
@@ -289,13 +310,13 @@ class Session:
     def run_nodule_boxes(self, spec):
         """MONAI model-zoo RetinaNet (LUNA16), configured as in the bundle's inference.json."""
         lungs = self.organ_mask(["lung_"])
-        (boxes, scores, resampled), mode, peak = self.attempt([
-            ("gpu", "gpu", lambda d: self.boxes(d, lungs, self.torch.cuda.mem_get_info()[0] / BYTES_PER_VOXEL)),
+        (boxes, scores, grid), mode, peak = self.attempt([
+            ("gpu", "gpu", lambda d: self.boxes(d, lungs)),
             ("gpu, in small parts", "gpu", lambda d: self.boxes(d, lungs, 4e6)),
-            ("cpu", "cpu", lambda d: self.boxes(d, lungs, 4e6, mirror=False)),
+            ("cpu", "cpu", lambda d: self.boxes(d, lungs, 4e6, {1.0: [()]})),
         ])
-        # Resampled voxels -> RAS millimetres -> voxels of the original volume.
-        to_original = np.linalg.inv(self.affine) @ resampled
+        # Voxels of the detector's grid -> RAS millimetres -> voxels of the original volume.
+        to_original = np.linalg.inv(self.affine) @ grid
         found, outside = [], 0
         for box, score in zip(boxes, scores):
             corners = np.array([[x, y, z, 1] for x in box[[0, 3]] for y in box[[1, 4]] for z in box[[2, 5]]])
@@ -309,14 +330,13 @@ class Session:
             found.append({"low": lower.tolist(), "high": upper.tolist(), "score": float(score), "label": spec["labels"]["nodule"]})
         return {"kind": "boxes", "boxes": found, "ignored_outside_lungs": outside}, mode, peak
 
-    def boxes(self, device_name, lungs, capacity, mirror=True):
-        import itertools
-
+    def boxes(self, device_name, lungs, capacity=None, looks=LOOKS):
+        """Boxes and scores on one grid, and that grid. `capacity`: the largest tile in voxels, by default what fits."""
         from monai.apps.detection.networks.retinanet_detector import RetinaNetDetector
         from monai.apps.detection.networks.retinanet_network import RetinaNet, resnet_fpn_feature_extractor
         from monai.data import MetaTensor
         from monai.networks.nets.resnet import resnet50
-        from monai.transforms import Orientation, Spacing
+        from monai.transforms import Orientation
         torch = self.torch
         device = torch.device("cuda" if device_name == "gpu" else "cpu")
         where = [np.flatnonzero(lungs.any(axis=tuple(a for a in range(3) if a != axis))) for axis in range(3)]
@@ -326,13 +346,8 @@ class Session:
         affine = self.affine.copy()
         affine[:3, 3] = (self.affine @ np.array([low[2], low[1], low[0], 1.0]))[:3]
         pixels = torch.as_tensor(self.volume[crop].transpose(2, 1, 0).copy(), device=device).float()[None]
-        image = Spacing(pixdim=(0.703125, 0.703125, 1.25))(Orientation(axcodes="RAS")(MetaTensor(pixels, affine=torch.as_tensor(affine))))
-        resampled = np.asarray(image.affine.cpu(), dtype=float)
-        image = ((image.as_tensor().float() + 1024) / 1324).clamp(0, 1)  # -1024 to 300 HU
-        # Fill up with air to whole steps of the network. Left to the library, padding moves boxes by several voxels.
-        size = [max(64, -(-n // step) * step) for n, step in zip(image.shape[1:], (16, 16, 8))]
-        patch = tile_size(size, capacity)
-        image = torch.nn.functional.pad(image, [v for n, m in zip(reversed(image.shape[1:]), reversed(size)) for v in (0, m - n)])
+        scan = Orientation(axcodes="RAS")(MetaTensor(pixels, affine=torch.as_tensor(affine)))
+        scan, upright = scan.as_tensor(), np.asarray(scan.affine.cpu(), dtype=float)
 
         backbone = resnet50(spatial_dims=3, n_input_channels=1, conv1_t_stride=[2, 2, 1], conv1_t_size=[7, 7, 7])
         network = RetinaNet(spatial_dims=3, num_classes=1, num_anchors=3, size_divisible=[16, 16, 8],
@@ -342,19 +357,33 @@ class Session:
                                      anchor_generator=centred_anchors())
         detector.set_target_keys(box_key="box", label_key="label")
         detector.set_box_selector_parameters(score_thresh=0.02, topk_candidates_per_level=1000, nms_thresh=0.22, detections_per_img=300)
-        detector.set_sliding_window_inferer(roi_size=patch, overlap=0.25, sw_batch_size=1, mode="constant", device=device)
         detector.eval()
-        large, views = any(n > p for n, p in zip(size, patch)), []
-        # The model was trained on mirrored scans too, so each mirrored view is an independent look.
-        for flip in [c for n in range(4) for c in itertools.combinations(range(3), n)] if mirror else [()]:
-            view = image.flip([axis + 1 for axis in flip]) if flip else image
-            with torch.no_grad(), torch.autocast(device.type, enabled=device.type == "cuda"):
-                output = detector([view], use_inferer=large)[0]
-            box = output["box"].float().cpu().numpy()
-            for axis in flip:  # Voxel n of the mirrored copy is voxel size - 1 - n of the scan.
-                box[:, [axis, axis + 3]] = size[axis] - 1 - box[:, [axis + 3, axis]]
-            views.append((box, output["label_scores"].float().cpu().numpy()))
-        return (*fuse(views), resampled)
+        grid, views = None, []
+        for scale, mirrored in looks.items():
+            image, affine = stretch(scan, upright, [step * scale for step in (0.703125, 0.703125, 1.25)])
+            grid = affine if grid is None else grid
+            to_grid = np.linalg.inv(grid) @ affine  # Both follow the same axes, so this only scales and shifts.
+            image = image.add_(1024).div_(1324).clamp_(0, 1)  # -1024 to 300 HU
+            # Fill up with air to whole steps of the network. Left to the library, padding moves boxes by several voxels.
+            size = [max(64, -(-n // step) * step) for n, step in zip(image.shape[1:], (16, 16, 8))]
+            image = torch.nn.functional.pad(image, [v for n, m in zip(reversed(image.shape[1:]), reversed(size)) for v in (0, m - n)])
+            if capacity is None:  # Measured for every look: other programs come and go. The joined answers need room as well.
+                torch.cuda.empty_cache()
+                patch = tile_size(size, (torch.cuda.mem_get_info()[0] - 300e6 - 12 * np.prod(size)) / BYTES_PER_VOXEL)
+            else:
+                patch = tile_size(size, capacity)
+            detector.set_sliding_window_inferer(roi_size=patch, overlap=0.25, sw_batch_size=1, mode="constant", device=device)
+            large = any(n > p for n, p in zip(size, patch))
+            for flip in mirrored:
+                view = image.flip([axis + 1 for axis in flip]) if flip else image
+                with torch.no_grad(), torch.autocast(device.type, enabled=device.type == "cuda"):
+                    output = detector([view], use_inferer=large)[0]
+                box = output["box"].float().cpu().numpy()
+                for axis in flip:  # Voxel n of the mirrored copy is voxel size - 1 - n of the scan.
+                    box[:, [axis, axis + 3]] = size[axis] - 1 - box[:, [axis + 3, axis]]
+                box = box * np.tile(np.diag(to_grid)[:3], 2) + np.tile(to_grid[:3, 3], 2)
+                views.append((box, output["label_scores"].float().cpu().numpy()))
+        return (*fuse(views), grid)
 
     # --- Chest radiograph ----------------------------------------------------------------
     def run_chest_xray(self, spec):

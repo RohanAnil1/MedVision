@@ -49,6 +49,9 @@ class Model:
         self.labels = {int(value): name for name, value in dataset["labels"].items() if int(value)}
         self.intensity = plans.foreground_intensity_properties_per_channel["0"]
         self.patch, self.spacing = tuple(settings.patch_size), tuple(float(s) for s in settings.spacing)
+        # A tile must halve evenly at every level of the network. The small one needs about a third of the memory.
+        steps = np.prod(settings.network_arch_init_kwargs["strides"], axis=0)
+        self.small_patch = tuple(int(max(step, p * 0.75 // step * step)) for p, step in zip(self.patch, steps))
         if plans.transpose_forward != [0, 1, 2]:
             raise ValueError("This model uses an axis order that is not supported.")
 
@@ -210,9 +213,12 @@ class Engine:
 
     # --- Prediction ------------------------------------------------------------------------
     def predict_logits(self, model, image, step, mirror, low_memory):
-        """Sliding window with overlapping tiles and mirrored copies, several tiles at a time."""
+        """Sliding window with overlapping tiles and mirrored copies, two tiles at a time if they fit.
+
+        `low_memory` takes smaller tiles and collects the answers in ordinary memory.
+        """
         from nnunetv2.inference.sliding_window_prediction import compute_gaussian, compute_steps_for_sliding_window
-        torch, patch = self.torch, model.patch
+        torch, patch = self.torch, model.small_patch if low_memory else model.patch
         missing = [max(0, p - n) for p, n in zip(patch, image.shape)]
         before = [m // 2 for m in missing]
         padding = [v for m, b in zip(reversed(missing), reversed(before)) for v in (b, m - b)]
@@ -243,7 +249,7 @@ class Engine:
                     if not flip:
                         weight[where] += (gaussian * len(flips)).to(store)
                 if position == 0 and self.cuda:
-                    size = self.batch(torch.cuda.max_memory_allocated() - base)
+                    size = 1 if low_memory else self.batch(torch.cuda.max_memory_allocated() - base)
                 position += len(batch)
         total /= weight.to(total.dtype) if not many else weight.half()
         return total[(slice(None), *(slice(b, b + n) for b, n in zip(before, image.shape)))]
@@ -263,6 +269,7 @@ class Engine:
         crop = crop or tuple(slice(0, n) for n in self.volume.shape)
         image, plan = self.prepare(model, crop, between)
         logits = self.predict_logits(model, image, step, mirror, low_memory)
+        del model.network  # Its memory is needed for the full-size result.
         depth, height, width = self.rows(plan)
         # Where a row of the matrices sums to less than one, the model saw nothing: lean towards background.
         shape, wanted = plan["shape"], list(wanted or ())

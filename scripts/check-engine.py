@@ -3,7 +3,7 @@
     .detection/venv/Scripts/python.exe scripts/check-engine.py
 
 Run it after changing engine.py, worker.py or the versions in requirements-detect.txt. It fails if
-  - resampling differs from SciPy or scikit-image,
+  - resampling differs from SciPy, scikit-image or MONAI,
   - a model receives or returns something else than it would from nnU-Net itself,
   - a scan taken at another angle comes back turned or mirrored,
   - the box detector places a sphere more than 1.5 mm from its true position.
@@ -55,7 +55,7 @@ def check(name, passed, detail):
     return passed
 
 
-def check_resampling(engine_code, torch):
+def check_resampling(engine_code, worker, torch):
     from scipy.ndimage import zoom
     from skimage.transform import resize
     small = np.random.default_rng(2).normal(size=(17, 23, 31)).astype(np.float32)
@@ -67,6 +67,15 @@ def check_resampling(engine_code, torch):
         mine = engine.resample(torch.as_tensor(small).cuda(), [engine.matrix(kind, o, n) for o, n in zip(small.shape, new)]).cpu().numpy()
         worst = float(np.abs(mine - expected).max())
         results.append(check(f"resampling, {kind}", worst < 1e-4, f"largest difference {worst:.1e}"))
+    from monai.data import MetaTensor
+    from monai.transforms import Spacing
+    affine, steps = np.diag([0.6, 0.6, 2.0, 1.0]), [0.5, 0.75, 1.3]
+    image = torch.as_tensor(small)[None].cuda()
+    theirs = Spacing(pixdim=steps)(MetaTensor(image, affine=torch.as_tensor(affine)))
+    mine, placed = worker.stretch(image, affine, steps)
+    same = mine.shape == theirs.shape and np.allclose(placed, theirs.affine.cpu())
+    worst = float((mine - theirs.as_tensor()).abs().max()) if same else np.inf
+    results.append(check("resampling for the box detector", worst < 1e-4, f"largest difference {worst:.1e}"))
     return all(results)
 
 
@@ -104,6 +113,18 @@ def check_model(engine, number, torch, tolerance):
     return check(f"model {number}", given < tolerance and same > 0.999, f"input differs by at most {given:.1e}, {same:.3%} of the answers equal")
 
 
+def check_low_memory(engine, torch):
+    """With tiles of the usual size, the setting for little memory must give the usual answer.
+
+    It normally takes smaller tiles. On a patient's chest CT 96% of the organ voxels then stayed the same.
+    """
+    normal = engine.predict(297, between=(3.0, 3.0, 3.0))[0]
+    model = engine.shelf.peek(297)
+    model.small_patch = model.patch
+    same = float((normal == engine.predict(297, between=(3.0, 3.0, 3.0), low_memory=True)[0]).float().mean())
+    return check("low-memory setting", same > 0.999, f"{same:.3%} of the answers equal")
+
+
 def check_boxes(worker, models, torch):
     spacing = (2.0, 0.9, 0.9)
     spheres = [((60, 120, 90), 6), ((150, 150, 85), 9), ((100, 160, 215), 14), ((190, 110, 220), 24)]
@@ -129,11 +150,12 @@ def main():
         raise SystemExit("This check needs an NVIDIA GPU.")
     started, models = time.monotonic(), options.home / "models"
     engine_code, worker = load("engine"), load("worker")
-    passed = [check_resampling(engine_code, torch), check_orientation(engine_code, torch), check_boxes(worker, models, torch)]
+    passed = [check_resampling(engine_code, worker, torch), check_orientation(engine_code, torch), check_boxes(worker, models, torch)]
     volume, _ = phantom([((100, 160, 215), 14)])
     engine = engine_code.Engine(volume, affine_for((2.0, 0.9, 0.9)), "cuda", models / "totalseg" / "nnunet" / "results")
     # A thick-slice model, the organ map, one trained with mirroring, and one that scales by mean and spread.
     passed += [check_model(engine, number, torch, 2e-2) for number in (150, 297, 315, 852)]
+    passed.append(check_low_memory(engine, torch))
     print(f"{'Everything agrees' if all(passed) else 'Something differs'}, {time.monotonic() - started:.0f} s")
     sys.exit(not all(passed))
 

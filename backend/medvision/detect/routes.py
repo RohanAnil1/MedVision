@@ -94,6 +94,7 @@ class Finding(BaseModel):
     status: Literal["proposed", "accepted", "rejected"]
     shape: Literal["outline", "box", "area"]
     score: float | None
+    level: Literal["high", "balanced", "strict"] | None = None  # The strictest sensitivity setting that shows it.
     sources: list[Source]
     instance_id: str
     frame: int

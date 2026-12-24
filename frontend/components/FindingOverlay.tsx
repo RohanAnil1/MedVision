@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { core } from '../lib/cornerstone'
 import { useFindings, visible } from '../lib/findings'
-import { anchor, pixelToWorld, toPath, type Point2 } from '../lib/overlay'
+import { bounds, labelPlace, pixelToWorld, toPath, type Box, type Point2 } from '../lib/overlay'
 import { useViewer } from '../lib/store'
 
 /** Draws findings of the displayed image. Shapes are projected through the camera, so zoom, rotation and flips keep them in place. */
@@ -28,12 +28,11 @@ export function FindingOverlay({element, viewport, imageKey, seriesUID}: {elemen
     if (!pixels?.length) return []
     return [{finding, polygons: pixels.map(polygon => polygon.map(([column, row]) => current.worldToCanvas(pixelToWorld(grid, [column + shift, row + shift])) as Point2))}]
   })
-  // Labels must stay readable, so one that would cover another is left out. The selected finding is placed first.
-  const placed: [number, number, number][] = [], labels = new Map<string, Point2>()
+  // A label must not cover another label or mark, so without a free place it is left out. The selected finding comes first.
+  const taken: Box[] = shapes.map(shape => bounds(shape.polygons)), labels = new Map<string, Point2>()
   for (const {finding, polygons} of [...shapes].sort((a, b) => Number(b.finding.id === state.selected) - Number(a.finding.id === state.selected))) {
-    const [x, top] = anchor(polygons), y = Math.max(14, top - 7), width = finding.label.length * 7.4
-    if (placed.some(other => Math.abs(other[0] - x) < (other[2] + width) / 2 && Math.abs(other[1] - y) < 16)) continue
-    placed.push([x, y, width]); labels.set(finding.id, [x, y])
+    const place = labelPlace(bounds(polygons), finding.label.length * 7.4, taken)
+    if (place) { taken.push(place.box); labels.set(finding.id, place.at) }
   }
   return <svg className="finding-overlay" aria-hidden="true">{shapes.map(({finding, polygons}) => {
     const label = labels.get(finding.id)

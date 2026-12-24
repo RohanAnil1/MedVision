@@ -2591,6 +2591,22 @@
             ],
             "title": "Score"
           },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "balanced",
+                  "strict"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/Source"

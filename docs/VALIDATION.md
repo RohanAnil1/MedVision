@@ -40,25 +40,66 @@ Date: 2026-12-24. Host: Windows 11 x86-64, NVIDIA GeForce RTX 5060 Laptop GPU (8
 
 ### Detectors
 
-Each detector was loaded and run on this host with its real weights. Input was synthetic, so this shows that they work here, **not how accurate they are**.
+Each detector was loaded and run on this host with its real weights. The input in this table was synthetic, so it shows speed and memory, not accuracy.
 
 | Detector | Input | Time | Peak GPU memory |
 |---|---|---|---|
-| Organ map (runs first) | 130-slice synthetic chest CT | about 40 s | included below |
-| Lung nodules, segmentation | same | 34 to 41 s | 3146 MB |
-| Lung nodules, second model | same | 9 to 13 s | 1801 MB |
-| Pleural and pericardial effusion | same | 29 to 35 s | 1281 MB |
-| Liver lesions | same | 40 to 45 s | 2016 MB |
-| Bleeding in the brain | load test | 47 s | 1688 MB |
-| Kidney cysts | load test | 25 s | 1370 MB |
-| Liver lesions, MR | load test | 19 s | 1379 MB |
-| Chest X-ray | load test | a few seconds | 228 MB |
+| Organ map (runs first) | 130-slice synthetic chest CT | 4 s | included below |
+| Lung nodules, segmentation | same | 7 s | 5814 MB |
+| Lung nodules, second model | same | 9 s | 4676 MB |
+| Pleural and pericardial effusion | same | 10 s | 2598 MB |
+| Liver lesions | same | 46 s | 3450 MB |
+| Bleeding in the brain | load test, chest-sized; a head is smaller | 147 s | 3228 MB |
+| Kidney cysts | load test | under 1 s | 2581 MB |
+| Liver lesions, MR | load test | 6 s | 2630 MB |
+| Chest X-ray | load test | 3 s | 228 MB |
 
-- Both nodule models: 71 to 95 s in total including the organ map. All six chest and abdomen detectors: 170 s.
-- The demo CT contains four artificial nodules of 20, 14, 10 and 8 mm. Both models found all four, measured as 21.3, 15.2, 11.0 and 7.9 mm, with no false nodule. `scripts/detect-eval.py` reports this as 4 of 4 with a 95% interval of 51% to 100%.
-- On the same scan the effusion detector marked three regions and the liver detector one that are not there. The phantom is not a realistic body, so this says little about patients, but it shows that false alarms happen.
-- The second nodule model and the chest X-ray model were also run on the processor. The X-ray scores were identical. The nodule model found the same four nodules and one duplicate with a low score.
-- **Accuracy on patients has not been measured.** It needs labelled scans that the models were not trained on. LIDC-IDRI and LUNA16 are unsuitable, because both nodule models were trained on them.
+- The four chest and abdomen detectors together took 80 s. The first build of this version needed 133 s for the same scan, without looking at mirrored copies. The GPU was then busy 16% of the time on average, and is now busy 91% (22 W and 98 W).
+- Models trained on mirrored scans (effusion, bleeding, liver) now see each scan in eight mirrored copies. That is common practice, but its benefit was not measured here.
+- When little GPU memory is free, tiles become smaller. With 2.4 GB both nodule models finished in 30 s and found the same four nodules. On one patient's scan, 96% of the organ voxels stayed the same with the smaller tiles.
+- The demo CT contains four artificial nodules of 20, 14, 10 and 8 mm. Both models find all four and nothing else. On the same scan the effusion detector marks two regions and the liver detector three that are not there. The phantom is not a realistic body.
+- `scripts/check-engine.py` compares the engine with the libraries it replaces. Resampling matches SciPy, scikit-image and MONAI to 1e-5, four models give at least 99.98% of the same answers as nnU-Net itself, and boxes around spheres of 6 to 24 mm lie within 0.8 mm of the true centre.
+
+### Accuracy on real scans: lung nodules only
+
+**Test data.** 28 chest CTs from LNDb, collected at one hospital in Porto, Portugal, with 1 mm slices. One to three radiologists read each scan independently. LNDb: Pedrosa et al., [arXiv:1911.08434](https://arxiv.org/abs/1911.08434); files from [Zenodo record 8348419](https://zenodo.org/records/8348419). The scans may not be passed on or used commercially, so they are not in this repository.
+
+**Method.** Every second scan served for choosing settings. The other 14 were set aside, and all settings were fixed before their results were looked at, with one exception: one of the 14 was also used to try out the measuring script. Both versions then ran as complete applications. A nodule counts if at least two radiologists called it one. It is found if the centre of a mark lies inside it, or within 3 mm of the centre of a smaller one. Places that only one reader marked are neither hits nor false alarms.
+
+**Result on the 14 scans set aside, with 25 nodules:**
+
+| Setting | Found, first build | Found, now | False alarms per scan, first build | Now |
+|---|---|---|---|---|
+| High | 20 (80%) | 23 (92%, interval 75 to 98%) | 8.4 | 10.8 |
+| Balanced | 17 (68%) | 21 (84%, interval 65 to 94%) | 5.4 | 5.1 |
+| Strict | 17 (68%) | 14 (56%, interval 37 to 73%) | 4.0 | 1.1 |
+
+- Typical time per scan: 31 s, first build 84 s.
+- The averages hide large differences. At the balanced setting the median is 2 false alarms per scan, but one scan has 31 and two have 9. Many of those spots look like tiny nodules that no reader listed. They are still counted as false alarms.
+- Findings on which both models agree are much more reliable: 0.6 false alarms per scan. Alone they cover only 40% of the nodules.
+
+**What was changed because of the scans used for choosing settings:**
+
+- The two models' scores are now averaged, with weight 0.25 for the outline and 0.75 for the box. Before, the higher score counted, which ranked nodules worse than the box model alone.
+- The box model looks at three magnifications. That did better than eight mirrored copies at one magnification in 97% of random redraws of the scans, and takes less than half the time. More looks brought nothing further.
+- The outline model now works at the resolution it was trained at. Its authors' program shrinks the scan first, and then finds 13 instead of 16 of the 25 nodules in those scans.
+
+**Limits of this test:**
+
+- 25 nodules are few, as the intervals show. The gain over the first build is four nodules, so part of it could be chance.
+- One hospital, 1 mm slices. Thick slices, other scanners and other patient groups were not tested.
+- Half of all agreed nodules in LNDb measure 4 to 6 mm. Results for large nodules cannot be read from this.
+- The box model was trained on LUNA16. The authors of the outline model name LIDC-IDRI as part of its 1,353 training scans and do not name the rest, so an overlap with LNDb cannot be ruled out.
+- **No other detector was measured on patients**: effusion, bleeding, liver, kidney and chest X-ray findings have no accuracy figure.
+
+To repeat it, unpack the scans from `data0.rar` (the test used the first 28) and run:
+
+```powershell
+.venv\Scripts\python.exe scripts\convert-lndb.py SCANS allNods.csv PREPARED --every 2 --start 1
+.venv\Scripts\python.exe scripts\detect-eval.py PREPARED PREPARED\labels.csv --detectors nodule-seg,nodule-box
+```
+
+`scripts/detect-eval.py` also measures any detector on labelled scans of your own. LIDC-IDRI and LUNA16 are unsuitable, because both models were trained on them.
 
 ### Automated checks
 
@@ -70,6 +111,9 @@ Each detector was loaded and run on this host with its real weights. Input was s
 
 ### Found and fixed
 
+- Boxes from the second nodule model lay 2.5 to 6 mm off on each axis. The installed MONAI version places its reference boxes differently from the one the model was trained with.
+- Large nodules found only by the second model were dropped, because the organ map does not count the inside of a large nodule as lung.
+- When memory ran out, the failed attempt kept its share in use, so the lighter setting could fail as well.
 - "Rotate 90°" had no effect in 0.1. Cornerstone ignores a rotation passed to `setCamera`.
 - Outlines were half a pixel off in CPU mode, because that renderer counts from the corner of a pixel.
 - The copilot first used an open response stream. Kaspersky on this host holds back an HTTP response until it is complete, even on the loopback address, so the copilot and the viewer waited for each other. It now uses short complete responses.

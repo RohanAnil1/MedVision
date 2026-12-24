@@ -8,11 +8,12 @@ SCANS is a folder of DICOM files. LABELS.csv has one row per known lesion:
 
 `label` is what the detector reports, for example "Lung nodule". x, y, z is the centre in DICOM
 patient coordinates (LPS, millimetres). A scan known to have no lesion still needs one row with
-only its series_uid, otherwise its false alarms are not counted.
+only its series_uid, otherwise its false alarms are not counted. An optional column `uncertain` set
+to 1 marks something experts disagree about: finding it is neither a hit nor a false alarm.
 
-A finding counts as a hit when its centre lies inside the known lesion. A second finding inside the
-same lesion is neither a hit nor a false alarm. Nothing leaves the computer, and the scans are read
-into a temporary archive that is deleted afterwards.
+A finding counts as a hit when its centre lies inside the known lesion, or within 3 mm of the centre of
+a smaller one. A second finding inside the same lesion is neither a hit nor a false alarm. Nothing leaves
+the computer, and the scans are read into a temporary archive that is deleted afterwards.
 
 Both lung nodule models were trained on LIDC-IDRI scans, which LUNA16 is made from. Results on
 either set look better than they are; use scans from another source.
@@ -38,21 +39,24 @@ def read_labels(path):
         for row in csv.DictReader(file):
             lesions = scans[row["series_uid"].strip()]
             if (row.get("label") or "").strip():
-                lesions.append({"label": row["label"].strip(), "centre": [float(row[axis]) for axis in "xyz"], "diameter": float(row["diameter_mm"])})
+                lesions.append({"label": row["label"].strip(), "centre": [float(row[axis]) for axis in "xyz"], "diameter": float(row["diameter_mm"]),
+                                "uncertain": (row.get("uncertain") or "0").strip() == "1"})
     return dict(scans)
 
 
-def passes(finding, level, thresholds):
-    """The panel's own sensitivity filter: a source without a score cannot be filtered out."""
-    return any(s["score"] is None or not thresholds.get(s["detector"]) or s["score"] >= thresholds[s["detector"]][level] for s in finding["sources"])
+def passes(finding, level):
+    """The panel's own sensitivity filter: `level` in a finding is the strictest setting that still shows it."""
+    return LEVELS.index(finding["level"]) >= LEVELS.index(level)
 
 
 def compare(findings, lesions):
     """Lesions found, and findings that match no lesion."""
     hits, extra = set(), 0
     for finding in findings:
-        inside = [n for n, lesion in enumerate(lesions) if math.dist(finding["patient_centre"], lesion["centre"]) <= lesion["diameter"] / 2]
-        hits.update(inside[:1])
+        inside = [(math.dist(finding["patient_centre"], lesion["centre"]), n) for n, lesion in enumerate(lesions)]
+        inside = [(distance, n) for distance, n in inside if distance <= max(3.0, lesions[n]["diameter"] / 2)]
+        if inside and not lesions[min(inside)[1]].get("uncertain"):
+            hits.add(min(inside)[1])
         extra += not inside
     return len(hits), extra
 
@@ -66,7 +70,7 @@ def interval(hits, total):
     return tuple(max(0.0, min(1.0, (middle + sign * spread) / (1 + z * z / total))) for sign in (-1, 1))
 
 
-def summarise(results, thresholds):
+def summarise(results):
     """`results` is a list of (findings, lesions), one per scan."""
     labels = sorted({l["label"] for _, lesions in results for l in lesions} | {f["label"] for findings, _ in results for f in findings})
     rows = []
@@ -76,9 +80,9 @@ def summarise(results, thresholds):
                 hits = extra = total = 0
                 for findings, lesions in results:
                     known = [l for l in lesions if l["label"] == label]
-                    kept = [f for f in findings if f["label"] == label and len(f["sources"]) >= agreement and passes(f, level, thresholds)]
+                    kept = [f for f in findings if f["label"] == label and len(f["sources"]) >= agreement and passes(f, level)]
                     found, more = compare(kept, known)
-                    hits, extra, total = hits + found, extra + more, total + len(known)
+                    hits, extra, total = hits + found, extra + more, total + sum(not l.get("uncertain") for l in known)
                 rows.append({"label": label, "sensitivity_setting": level, "detectors_agreeing": agreement, "lesions": total, "found": hits,
                              "sensitivity": hits / total if total else None, "interval_95": interval(hits, total), "false_alarms_per_scan": extra / len(results)})
     return rows
@@ -95,7 +99,6 @@ def main():
 
     from medvision.archive import Archive, ImagingError
     from medvision.config import Config
-    from medvision.detect.registry import DETECTORS
     from medvision.detect.service import Detection
     from medvision.volume_cache import VolumeCache
 
@@ -127,14 +130,15 @@ def main():
             results.append((findings, labels[uid]))
             ran = [{k: d[k] for k in ("id", "status", "mode", "seconds", "peak_mb", "reason")} for d in state["result"]["detectors"]]
             runs.append({"scan": number, "seconds": round(time.monotonic() - started, 1), "device": state["result"]["device"], "detectors": ran})
-            print(f"Scan {number}: {len(findings)} findings, {len(labels[uid])} known lesions, {runs[-1]['seconds']} s", flush=True)
+            known = sum(not lesion["uncertain"] for lesion in labels[uid])
+            print(f"Scan {number}: {len(findings)} findings, {known} known lesions, {runs[-1]['seconds']} s", flush=True)
             for detector in ran:
                 if detector["status"] != "completed":
                     print(f"  {detector['id']} {detector['status']}: {detector['reason']}")
         detection.close()
     if not results:
         raise SystemExit("No labelled scan could be evaluated.")
-    rows = summarise(results, {d.id: d.thresholds for d in DETECTORS if d.thresholds})
+    rows = summarise(results)
     print(f"\n{len(results)} scans\n{'label':<22}{'setting':<10}{'agreeing':<10}{'found':<9}{'sensitivity (95% interval)':<30}false alarms per scan")
     for row in rows:
         low_high = f"{row['sensitivity']:.0%} ({row['interval_95'][0]:.0%} to {row['interval_95'][1]:.0%})" if row["lesions"] else "no known lesions"

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { json, request, type AIStatus, type ChatEvent, type ReviewJob, type ViewerState } from './api'
 import { activeController, applyPreset, goToImage, goToSlice, openSeriesById, setInvert, setLayout, setMode, setProjection, setWindow, type Result } from './commands'
-import { useFindings } from './findings'
+import { reveal, useFindings } from './findings'
 import { activeSeries, useViewer, type Layout, type Mode, type Projection } from './store'
 
 export type ReviewKind = 'second-look' | 'quick' | 'deep'
@@ -39,9 +39,9 @@ const actions: Record<string, (args: Record<string, unknown>) => Result | Promis
   },
   go_to_slice: ({number}) => goToSlice(Number(number)),
   show_finding: async ({finding_id}) => {
-    const {findings, set} = useFindings.getState(), finding = findings.find(item => item.id === finding_id)
+    const state = useFindings.getState(), {findings, set} = state, finding = findings.find(item => item.id === finding_id)
     if (!finding) return failed('That finding is not in the panel.')
-    set({selected: finding.id, marks: true, ...(finding.status === 'rejected' && {showRejected: true})})
+    set({selected: finding.id, marks: true, ...reveal(finding, state)})
     const result = await goToImage(finding.series_uid, finding.instance_id, finding.frame)
     return result.ok ? {ok: true, message: `Showing ${finding.label.toLowerCase()}. ${result.message}`} : result
   },
@@ -55,7 +55,7 @@ const actions: Record<string, (args: Record<string, unknown>) => Result | Promis
     if (job?.status === 'running' || job?.status === 'queued') return failed('Detection is already running.')
     if (!options?.available) return failed(options?.reason ?? 'Open a series first.')
     void detect(null)
-    return {ok: true, message: 'Detection started. It takes one to several minutes; results appear in the findings panel.'}
+    return {ok: true, message: 'Detection started. With an NVIDIA GPU it usually takes about a minute, otherwise much longer; results appear in the findings panel.'}
   },
 }
 export async function perform(name: string, args: Record<string, unknown>): Promise<Result> {
