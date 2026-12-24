@@ -46,8 +46,8 @@ function Card({finding}: {finding: Finding}) {
 function GroqActions({onSettings}: {onSettings: () => void}) {
   const {status, review, reviewError, reviewSeries, openPreview, cancelReview} = useAssistant()
   const state = useFindings(), {findings, seriesUID} = state
-  // Only what the filters show: every look costs one of a limited number of requests.
-  const open = findings.filter(finding => finding.status === 'proposed' && !finding.second_look && !fromGroq(finding) && visible(finding, state)).map(finding => finding.id)
+  // Only what the filters show: every look costs one of a limited number of requests. The server takes 200 at a time, best first.
+  const open = findings.filter(finding => finding.status === 'proposed' && !finding.second_look && !fromGroq(finding) && visible(finding, state)).slice(0, 200).map(finding => finding.id)
   if (!status?.active) return <section className="groq"><p className="panel-note">Groq can take an independent second look. <button type="button" onClick={onSettings}>Set it up</button></p></section>
   const busy = review?.status === 'queued' || review?.status === 'running', result = review?.status === 'completed' && reviewSeries === seriesUID ? review.result : null
   return <section className="groq">

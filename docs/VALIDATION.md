@@ -54,7 +54,7 @@ Each detector was loaded and run on this host with its real weights. The input i
 | Liver lesions, MR | load test | 6 s | 2630 MB |
 | Chest X-ray | load test | 3 s | 228 MB |
 
-- The four chest and abdomen detectors together took 80 s. The first build of this version needed 133 s for the same scan, without looking at mirrored copies. The GPU was then busy 16% of the time on average, and is now busy 91% (22 W and 98 W).
+- The four chest and abdomen detectors together took 80 s. The first build of this version needed 133 s for the same scan, without looking at mirrored copies. The GPU was then busy 16% of the time on average, and is now busy 91% (22 W and 98 W). On the real scans below, where only the two nodule models ran, it was busy about 75% of the time; the rest went to starting up and loading.
 - Models trained on mirrored scans (effusion, bleeding, liver) now see each scan in eight mirrored copies. That is common practice, but its benefit was not measured here.
 - When little GPU memory is free, tiles become smaller. With 2.4 GB both nodule models finished in 30 s and found the same four nodules. On one patient's scan, 96% of the organ voxels stayed the same with the smaller tiles.
 - The demo CT contains four artificial nodules of 20, 14, 10 and 8 mm. Both models find all four and nothing else. On the same scan the effusion detector marks two regions and the liver detector three that are not there. The phantom is not a realistic body.
@@ -76,7 +76,8 @@ Each detector was loaded and run on this host with its real weights. The input i
 
 - Typical time per scan: 31 s, first build 84 s.
 - The averages hide large differences. At the balanced setting the median is 2 false alarms per scan, but one scan has 31 and two have 9. Many of those spots look like tiny nodules that no reader listed. They are still counted as false alarms.
-- Findings on which both models agree are much more reliable: 0.6 false alarms per scan. Alone they cover only 40% of the nodules.
+- The strict setting now means what it says: a quarter of the false alarms, but it also finds three nodules fewer than the first build did.
+- Findings on which both models agree are more reliable: 10 nodules and 9 false alarms in the 14 scans. Alone they cover only 40% of the nodules.
 
 **What was changed because of the scans used for choosing settings:**
 
@@ -116,10 +117,11 @@ To repeat it, unpack the scans from `data0.rar` (the test used the first 28) and
 - When memory ran out, the failed attempt kept its share in use, so the lighter setting could fail as well.
 - "Rotate 90°" had no effect in 0.1. Cornerstone ignores a rotation passed to `setCamera`.
 - Outlines were half a pixel off in CPU mode, because that renderer counts from the corner of a pixel.
+- A label could hide a neighbouring mark. It now moves below its own mark, or is left out.
 - The copilot first used an open response stream. Kaspersky on this host holds back an HTTP response until it is complete, even on the loopback address, so the copilot and the viewer waited for each other. It now uses short complete responses.
 
 ### Not verified
 
 - The real Groq service. A connection without a key reaches it and is refused as expected; no request with a key has been made.
-- Detection on macOS, on AMD or Intel graphics, or on graphics cards with less than 8 GB.
+- Detection on macOS, on AMD or Intel graphics, or on graphics cards with less than 8 GB. Little free memory was only simulated on the 8 GB card.
 - The Windows installer on a clean machine.
